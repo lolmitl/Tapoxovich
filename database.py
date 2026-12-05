@@ -16,9 +16,7 @@ def get_or_create_user(user_id: int, username: str):
         supabase.table('users').insert({
             'id': user_id,
             'username': username,
-            'balance': 0,
-            'tap_power': 1,
-            'upgrade_level': 1
+            'balance': 0
         }).execute()
     else:
         supabase.table('users').update({'username': username}).eq('id', user_id).execute()
@@ -31,10 +29,10 @@ def add_balance(user_id: int, amount: int):
         supabase.table('users').update({'balance': new_balance}).eq('id', user_id).execute()
 
 def get_user(user_id: int):
-    result = supabase.table('users').select('username, balance, tap_power, upgrade_level').eq('id', user_id).execute()
+    result = supabase.table('users').select('username, balance').eq('id', user_id).execute()
     if result.data:
         return result.data[0]
-    return {"username": "Аноним", "balance": 0, "tap_power": 1, "upgrade_level": 1}
+    return {"username": "Аноним", "balance": 0}
 
 def get_leaderboard(limit=50):
     result = supabase.table('users').select('id, username, balance').order('balance', desc=True).limit(limit).execute()
@@ -58,23 +56,3 @@ def get_user_tasks_status(user_id: int):
         task['done'] = is_task_completed(user_id, task['id'])
     
     return tasks
-
-def buy_upgrade(user_id: int, new_level: int, new_power: int, cost: int):
-    result = supabase.table('users').select('balance, upgrade_level').eq('id', user_id).execute()
-    if not result.data:
-        return False
-    
-    user = result.data[0]
-    if user['balance'] < cost:
-        return False
-    if user['upgrade_level'] >= new_level:
-        return False
-    
-    new_balance = user['balance'] - cost
-    supabase.table('users').update({
-        'balance': new_balance,
-        'tap_power': new_power,
-        'upgrade_level': new_level
-    }).eq('id', user_id).execute()
-    
-    return True
