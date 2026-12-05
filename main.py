@@ -13,11 +13,13 @@ from database import (
     get_tournament_settings, start_tournament, stop_tournament, is_tournament_active,
     ban_user, unban_user, reset_user_balance, reset_tournament_balance,
     get_admin_stats, get_all_users, is_user_banned,
+    set_referral, get_referral_stats, add_passive_income,
 )
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 CHANNEL_USERNAME = "zxx42"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+BOT_USERNAME = os.environ.get("BOT_USERNAME", "TapoxovichBot")  # <-- ЗАМЕНИ на username твоего бота!
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -25,22 +27,31 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 admin_sessions = {}
 
 # === МЯГКИЕ НАСТРОЙКИ АНТИЧИТА ===
-MAX_TAPS_PER_SECOND = 40       # человек физически не может больше
-MIN_TIME_SPREAD_MS = 1         # почти всегда проходит
-MIN_COORD_SPREAD_PX = 3        # минимальный разброс (палец дрожит)
+MAX_TAPS_PER_SECOND = 40
+MIN_TIME_SPREAD_MS = 1
+MIN_COORD_SPREAD_PX = 3
 MAX_BATCH_SIZE = 30
-SUSPICIOUS_THRESHOLD = 10      # бан только после 10 подозрительных пакетов
+SUSPICIOUS_THRESHOLD = 10
+
+# === РЕФЕРАЛЬНЫЕ НАСТРОЙКИ ===
+REFERRAL_BONUS_NEW_USER = 1000      # Бонус новичку
+REFERRAL_BONUS_INVITER = 2500       # Бонус пригласившему
+PASSIVE_INCOME_PERCENT = 5          # Процент пассивного дохода
+PASSIVE_INCOME_THRESHOLD = 5        # Сколько друзей нужно для разблокировки пассива
 
 def validate_telegram_init(init_data: str) -> dict:
+    """Парсит initData и возвращает данные пользователя + start_param."""
     if not init_data:
-        return {"id": 12345, "username": "TestUser"}
+        return {"id": 12345, "username": "TestUser", "start_param": ""}
     try:
         params = dict(x.split("=", 1) for x in init_data.split("&") if "=" in x)
         user_json = params.get("user", "{}")
-        return json.loads(unquote(user_json))
+        user = json.loads(unquote(user_json))
+        user["start_param"] = unquote(params.get("start_param", ""))
+        return user
     except Exception as e:
-        print(f"Ошибка парсинга: {e}")
-        return {"id": 12345, "username": "TestUser"}
+        print(f"Ошибка парсинга initData: {e}")
+        return {"id": 12345, "username": "TestUser", "start_param": ""}
 
 def check_subscription(user_id: int) -> bool:
     try:
@@ -56,16 +67,14 @@ def check_subscription(user_id: int) -> bool:
 
 def analyze_taps(taps: List[dict]) -> bool:
     """Возвращает True только если ОЧЕНЬ подозрительно."""
-    if len(taps) < 5:  # Нужно минимум 5 кликов для анализа
+    if len(taps) < 5:
         return False
     
-    # 1. Проверка isTrusted — только если больше 50% кликов не от человека
     untrusted = sum(1 for t in taps if not t.get("trusted", True))
     if untrusted > len(taps) * 0.5:
         print(f"Античит: {untrusted}/{len(taps)} кликов не доверенные")
         return True
     
-    # 2. Проверка координат — только если ВСЕ клики в одной точке (±2px)
     xs = [t.get("x", 0) for t in taps]
     ys = [t.get("y", 0) for t in taps]
     try:
@@ -74,12 +83,10 @@ def analyze_taps(taps: List[dict]) -> bool:
     except Exception:
         x_spread, y_spread = 100, 100
     
-    # Бан только если разброс меньше 2px по обеим осям (абсолютно точный автокликер)
     if x_spread < 2 and y_spread < 2:
         print(f"Античит: координаты слишком точные x={x_spread:.1f}, y={y_spread:.1f}")
         return True
     
-    # 3. Проверка интервалов — только если std < 0.5мс (идеальный робот)
     times = sorted([t.get("time", 0) for t in taps])
     intervals = [times[i+1] - times[i] for i in range(len(times)-1) if times[i+1] > times[i]]
     if len(intervals) >= 5:
@@ -91,16 +98,17 @@ def analyze_taps(taps: List[dict]) -> bool:
         except Exception:
             pass
     
-    # 4. Проверка скорости — только если > 40 кликов/сек (физически невозможно)
     if len(times) >= 2:
         duration_sec = (times[-1] - times[0]) / 1000.0
-        if duration_sec > 0.1:  # Игнорируем очень короткие пакеты
+        if duration_sec > 0.1:
             cps = len(taps) / duration_sec
             if cps > MAX_TAPS_PER_SECOND:
                 print(f"Античит: скорость {cps:.1f} кликов/сек")
                 return True
     
     return False
+
+# === МОДЕЛИ ===
 
 class TapRequest(BaseModel):
     taps: List[dict]
@@ -118,6 +126,8 @@ class AdminAction(BaseModel):
     user_id: Optional[int] = None
     duration_hours: Optional[int] = None
     password: str
+
+# === ПУБЛИЧНЫЕ ЭНДПОИНТЫ ===
 
 @app.get("/")
 def index():
@@ -169,6 +179,11 @@ def admin_action(req: AdminAction):
 def tournament_status():
     return get_tournament_settings()
 
+@app.get("/api/referral/link")
+def get_referral_link():
+    """Возвращает username бота для формирования реферальной ссылки."""
+    return {"bot_username": BOT_USERNAME}
+
 @app.post("/api/tap")
 def tap(req: TapRequest):
     user = validate_telegram_init(req.init_data)
@@ -189,28 +204,33 @@ def tap(req: TapRequest):
     current_suspicious_count = user_data.get('suspicious_count', 0) if user_data else 0
     
     if suspicious:
-        # Увеличиваем счетчик, но не баним сразу
         new_count = current_suspicious_count + 1
         from database import supabase
         supabase.table('users').update({'suspicious_count': new_count}).eq('id', user_id).execute()
         print(f"Пользователь {user_id}: подозрительный пакет #{new_count}")
         
-        # Бан только после SUSPICIOUS_THRESHOLD пакетов
         if new_count >= SUSPICIOUS_THRESHOLD:
             supabase.table('users').update({'is_suspicious': True}).eq('id', user_id).execute()
             print(f"Пользователь {user_id} ПОМЕЧЕН как подозрительный (после {new_count} пакетов)")
             return {"balance": user_data["balance"], "suspicious": True}
         
-        # Просто предупреждаем, но клики засчитываем
         return {"balance": user_data["balance"], "suspicious": False, "warning": f"Подозрительная активность ({new_count}/{SUSPICIOUS_THRESHOLD})"}
     else:
-        # Нормальные клики — сбрасываем счетчик
         if current_suspicious_count > 0:
             from database import supabase
             supabase.table('users').update({'suspicious_count': 0}).eq('id', user_id).execute()
     
     tournament_active = is_tournament_active()
     add_balance(user_id, len(taps), tournament_amount=len(taps) if tournament_active else 0)
+    
+    # === ПАССИВНЫЙ ДОХОД (5% от тапов друга) ===
+    user_data = get_user(user_id)
+    if user_data and user_data.get("referred_by"):
+        referrer = get_user(user_data["referred_by"])
+        if referrer and (referrer.get("referrals_count") or 0) >= PASSIVE_INCOME_THRESHOLD:
+            passive_bonus = (len(taps) * PASSIVE_INCOME_PERCENT) // 100
+            if passive_bonus > 0:
+                add_passive_income(referrer["id"], passive_bonus, tournament_active)
     
     user_data = get_user(user_id)
     return {
@@ -267,14 +287,38 @@ def tasks(init_data: str = ""):
 def me(init_data: str = ""):
     user = validate_telegram_init(init_data)
     user_id = user["id"]
-    get_or_create_user(user_id, user.get("username", "Аноним"))
+    username = user.get("username", "Аноним")
+    start_param = user.get("start_param", "")
+    
+    get_or_create_user(user_id, username)
     user_data = get_user(user_id)
-    if not user_data:
-        return {"balance": 0, "tournament_balance": 0, "is_suspicious": False, "is_banned": False, "tournament_active": False}
+    
+    # === ЛОГИКА РЕФЕРАЛОВ ===
+    if start_param.startswith("ref_") and not user_data.get("referred_by"):
+        try:
+            referrer_id = int(start_param.replace("ref_", ""))
+            if referrer_id != user_id:
+                referrer = get_user(referrer_id)
+                if referrer:
+                    if set_referral(user_id, referrer_id):
+                        tournament_active = is_tournament_active()
+                        # Бонус новичку
+                        add_balance(user_id, REFERRAL_BONUS_NEW_USER, tournament_amount=REFERRAL_BONUS_NEW_USER if tournament_active else 0)
+                        # Бонус пригласившему
+                        add_balance(referrer_id, REFERRAL_BONUS_INVITER, tournament_amount=REFERRAL_BONUS_INVITER if tournament_active else 0)
+                        print(f"Реферал: {username} (id={user_id}) приглашен пользователем {referrer_id}")
+                        user_data = get_user(user_id)
+        except ValueError:
+            pass
+    
+    ref_stats = get_referral_stats(user_id)
+    
     return {
         "balance": user_data.get("balance", 0),
         "tournament_balance": user_data.get("tournament_balance", 0),
         "is_suspicious": user_data.get("is_suspicious", False),
         "is_banned": user_data.get("is_banned", False),
-        "tournament_active": is_tournament_active()
+        "tournament_active": is_tournament_active(),
+        "referral_stats": ref_stats,
+        "bot_username": BOT_USERNAME
     }
