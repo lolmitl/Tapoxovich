@@ -19,7 +19,7 @@ from database import (
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 CHANNEL_USERNAME = "zxx42"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
-BOT_USERNAME = os.environ.get("BOT_USERNAME", "TapoxovichBot")  # <-- ЗАМЕНИ на username твоего бота!
+BOT_USERNAME = os.environ.get("BOT_USERNAME", "TapoxovichBot")
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -34,13 +34,12 @@ MAX_BATCH_SIZE = 30
 SUSPICIOUS_THRESHOLD = 10
 
 # === РЕФЕРАЛЬНЫЕ НАСТРОЙКИ ===
-REFERRAL_BONUS_NEW_USER = 1000      # Бонус новичку
-REFERRAL_BONUS_INVITER = 2500       # Бонус пригласившему
-PASSIVE_INCOME_PERCENT = 5          # Процент пассивного дохода
-PASSIVE_INCOME_THRESHOLD = 5        # Сколько друзей нужно для разблокировки пассива
+REFERRAL_BONUS_NEW_USER = 1000
+REFERRAL_BONUS_INVITER = 2500
+PASSIVE_INCOME_PERCENT = 5
+PASSIVE_INCOME_THRESHOLD = 5
 
 def validate_telegram_init(init_data: str) -> dict:
-    """Парсит initData и возвращает данные пользователя + start_param."""
     if not init_data:
         return {"id": 12345, "username": "TestUser", "start_param": ""}
     try:
@@ -66,7 +65,6 @@ def check_subscription(user_id: int) -> bool:
         return False
 
 def analyze_taps(taps: List[dict]) -> bool:
-    """Возвращает True только если ОЧЕНЬ подозрительно."""
     if len(taps) < 5:
         return False
     
@@ -127,6 +125,10 @@ class AdminAction(BaseModel):
     duration_hours: Optional[int] = None
     password: str
 
+class ReferralAccept(BaseModel):
+    user_id: int
+    referrer_id: int
+
 # === ПУБЛИЧНЫЕ ЭНДПОИНТЫ ===
 
 @app.get("/")
@@ -181,8 +183,39 @@ def tournament_status():
 
 @app.get("/api/referral/link")
 def get_referral_link():
-    """Возвращает username бота для формирования реферальной ссылки."""
     return {"bot_username": BOT_USERNAME}
+
+@app.post("/api/referral/accept")
+def accept_referral(req: ReferralAccept):
+    """Принимает реферала от Web App."""
+    user_id = req.user_id
+    referrer_id = req.referrer_id
+    
+    if not user_id or not referrer_id:
+        raise HTTPException(400, "Missing user_id or referrer_id")
+    
+    if user_id == referrer_id:
+        return {"success": False, "message": "Нельзя пригласить себя"}
+    
+    # Проверяем, не реферал ли он уже
+    user_data = get_user(user_id)
+    if user_data and user_data.get("referred_by"):
+        return {"success": False, "message": "Уже есть реферер"}
+    
+    # Проверяем, существует ли реферер
+    referrer = get_user(referrer_id)
+    if not referrer:
+        return {"success": False, "message": "Пригласитель не найден"}
+    
+    # Привязываем и начисляем бонусы
+    if set_referral(user_id, referrer_id):
+        tournament_active = is_tournament_active()
+        add_balance(user_id, REFERRAL_BONUS_NEW_USER, tournament_amount=REFERRAL_BONUS_NEW_USER if tournament_active else 0)
+        add_balance(referrer_id, REFERRAL_BONUS_INVITER, tournament_amount=REFERRAL_BONUS_INVITER if tournament_active else 0)
+        print(f"Реферал принят: {user_id} приглашён пользователем {referrer_id}")
+        return {"success": True, "message": "Реферал принят"}
+    
+    return {"success": False, "message": "Не удалось принять реферала"}
 
 @app.post("/api/tap")
 def tap(req: TapRequest):
@@ -288,12 +321,12 @@ def me(init_data: str = ""):
     user = validate_telegram_init(init_data)
     user_id = user["id"]
     username = user.get("username", "Аноним")
-    start_param = user.get("start_param", "")
     
     get_or_create_user(user_id, username)
     user_data = get_user(user_id)
     
-    # === ЛОГИКА РЕФЕРАЛОВ ===
+    # Проверяем start_param (на случай, если deep link всё-таки сработал)
+    start_param = user.get("start_param", "")
     if start_param.startswith("ref_") and not user_data.get("referred_by"):
         try:
             referrer_id = int(start_param.replace("ref_", ""))
@@ -302,11 +335,9 @@ def me(init_data: str = ""):
                 if referrer:
                     if set_referral(user_id, referrer_id):
                         tournament_active = is_tournament_active()
-                        # Бонус новичку
                         add_balance(user_id, REFERRAL_BONUS_NEW_USER, tournament_amount=REFERRAL_BONUS_NEW_USER if tournament_active else 0)
-                        # Бонус пригласившему
                         add_balance(referrer_id, REFERRAL_BONUS_INVITER, tournament_amount=REFERRAL_BONUS_INVITER if tournament_active else 0)
-                        print(f"Реферал: {username} (id={user_id}) приглашен пользователем {referrer_id}")
+                        print(f"Реферал через deep link: {username} (id={user_id}) приглашен пользователем {referrer_id}")
                         user_data = get_user(user_id)
         except ValueError:
             pass
