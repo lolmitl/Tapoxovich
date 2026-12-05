@@ -227,3 +227,54 @@ def get_admin_stats():
 def get_all_users(limit=100):
     result = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at').order('balance', desc=True).limit(limit).execute()
     return result.data or []
+
+# ... (весь предыдущий код database.py остается) ...
+
+# ===== РЕФЕРАЛЬНАЯ СИСТЕМА =====
+
+def set_referral(user_id: int, referrer_id: int):
+    """Привязывает пользователя к рефереру и начисляет бонусы."""
+    # Проверяем, не реферал ли он уже
+    user = get_user(user_id)
+    if user and user.get('referred_by'):
+        return False # Уже имеет реферера
+    
+    # Привязываем
+    supabase.table('users').update({
+        'referred_by': referrer_id
+    }).eq('id', user_id).execute()
+    
+    # Увеличиваем счетчик рефералов у пригласившего
+    referrer = get_user(referrer_id)
+    if referrer:
+        new_count = referrer.get('referrals_count', 0) + 1
+        supabase.table('users').update({
+            'referrals_count': new_count
+        }).eq('id', referrer_id).execute()
+        return True
+    return False
+
+def get_referral_stats(user_id: int):
+    """Возвращает статистику по рефералам."""
+    user = get_user(user_id)
+    if not user:
+        return {"count": 0, "earned": 0, "passive_unlocked": False}
+    
+    # Считаем заработанное на рефералах (упрощенно: 2500 * кол-во)
+    # В реальной системе лучше хранить total_referral_earnings в БД, но для простоты считаем так:
+    count = user.get('referrals_count', 0)
+    earned = count * 2500
+    
+    return {
+        "count": count,
+        "earned": earned,
+        "passive_unlocked": count >= 5,
+        "referred_by": user.get('referred_by')
+    }
+
+def add_passive_income(referrer_id: int, amount: int, tournament_active: bool = False):
+    """Начисляет пассивный доход рефереру."""
+    if amount <= 0:
+        return
+    # Начисляем как обычный баланс (можно добавить отдельное поле passive_balance, если нужно)
+    add_balance(referrer_id, amount, tournament_amount=amount if tournament_active else 0)
