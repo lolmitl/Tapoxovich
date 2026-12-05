@@ -140,14 +140,12 @@ def is_tournament_active() -> bool:
 # ===== АНТИЧИТ =====
 
 def mark_suspicious(user_id: int):
+    """Просто увеличивает счетчик. Бан только через main.py после SUSPICIOUS_THRESHOLD."""
     result = supabase.table('users').select('suspicious_count').eq('id', user_id).execute()
     if not result.data:
         return
     new_count = result.data[0]['suspicious_count'] + 1
-    update_data = {'suspicious_count': new_count}
-    if new_count >= 3:
-        update_data['is_suspicious'] = True
-    supabase.table('users').update(update_data).eq('id', user_id).execute()
+    supabase.table('users').update({'suspicious_count': new_count}).eq('id', user_id).execute()
 
 def reset_suspicious(user_id: int):
     supabase.table('users').update({'suspicious_count': 0}).eq('id', user_id).execute()
