@@ -180,6 +180,13 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .tap-power-display {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--tg-hint);
+      margin-top: 4px;
+    }
+
     .tap-stage {
       position: relative;
       width: 240px;
@@ -230,9 +237,10 @@
 
     .float-plus {
       position: absolute;
-      font-size: 26px;
+      font-size: 28px;
       font-weight: 800;
-      color: var(--tg-text);
+      color: #f8f900;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.3), 0 0 8px rgba(248,249,0,0.6);
       pointer-events: none;
       animation: floatUp 0.7s ease-out forwards;
       z-index: 10;
@@ -287,14 +295,16 @@
     }
 
     .task-list,
-    .leader-list {
+    .leader-list,
+    .upgrade-list {
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
 
     .task-card,
-    .leader-row {
+    .leader-row,
+    .upgrade-card {
       background: var(--tg-secondary-bg);
       border: 1px solid var(--border);
       border-radius: 24px;
@@ -305,15 +315,26 @@
       gap: 12px;
     }
 
+    .upgrade-card.owned {
+      background: var(--lime-soft);
+      border-color: var(--lime);
+    }
+
+    .upgrade-card.locked {
+      opacity: 0.6;
+    }
+
     .task-left,
-    .leader-left {
+    .leader-left,
+    .upgrade-left {
       display: flex;
       align-items: center;
       gap: 12px;
       min-width: 0;
     }
 
-    .task-icon {
+    .task-icon,
+    .upgrade-icon {
       width: 44px;
       height: 44px;
       border-radius: 14px;
@@ -324,7 +345,8 @@
       flex-shrink: 0;
     }
 
-    .task-info {
+    .task-info,
+    .upgrade-info {
       display: flex;
       flex-direction: column;
       gap: 3px;
@@ -332,7 +354,8 @@
     }
 
     .task-title,
-    .leader-name {
+    .leader-name,
+    .upgrade-title {
       font-size: 15px;
       font-weight: 600;
       white-space: nowrap;
@@ -340,13 +363,15 @@
       text-overflow: ellipsis;
     }
 
-    .task-reward {
+    .task-reward,
+    .upgrade-cost {
       font-size: 13px;
       font-weight: 600;
       color: var(--tg-hint);
     }
 
-    .task-btn {
+    .task-btn,
+    .upgrade-btn {
       height: 36px;
       padding: 0 16px;
       border-radius: 20px;
@@ -359,17 +384,20 @@
       font-size: 13px;
     }
 
-    .task-btn:active {
+    .task-btn:active,
+    .upgrade-btn:active {
       transform: scale(0.95);
     }
 
-    .task-btn.done {
+    .task-btn.done,
+    .upgrade-btn.owned {
       background: var(--lime-soft);
       color: #111111;
       cursor: default;
     }
 
-    .task-btn.check {
+    .task-btn.check,
+    .upgrade-btn.buy {
       background: #3390ec;
       color: #ffffff;
     }
@@ -419,7 +447,7 @@
       border-radius: 32px;
       padding: 6px;
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 4px;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
       z-index: 20;
@@ -477,6 +505,7 @@
             <div class="coin-badge">T</div>
             <div class="balance-value" id="balanceDisplay">Загрузка...</div>
           </div>
+          <div class="tap-power-display" id="tapPowerDisplay">+1 за тап</div>
         </div>
         <div class="tap-stage" id="tapStage">
           <div class="sticker-tag">+1 за тап ↗</div>
@@ -494,6 +523,12 @@
           <h1 class="section-title">Задания</h1>
         </div>
         <div class="task-list" id="taskList"></div>
+      </section>
+      <section class="view" id="view-upgrades">
+        <div class="section-head">
+          <h1 class="section-title">Улучшения</h1>
+        </div>
+        <div class="upgrade-list" id="upgradeList"></div>
       </section>
       <section class="view" id="view-top">
         <div class="section-head">
@@ -517,6 +552,14 @@
         </svg>
         <span>Задания</span>
       </button>
+      <button class="tab-item" data-tab="upgrades">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+          <path d="M2 17l10 5 10-5"></path>
+          <path d="M2 12l10 5 10-5"></path>
+        </svg>
+        <span>Улучшения</span>
+      </button>
       <button class="tab-item" data-tab="top">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
           <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"></path>
@@ -534,6 +577,17 @@
     let balance = 0;
     let pendingTaps = 0;
     let dataLoaded = false;
+    let tapPower = 1;
+    let upgradeLevel = 1;
+
+    const UPGRADES = {
+      2: { power: 2, cost: 1000, name: "Уровень 2: +2 за тап" },
+      3: { power: 5, cost: 5000, name: "Уровень 3: +5 за тап" },
+      4: { power: 10, cost: 25000, name: "Уровень 4: +10 за тап" },
+      5: { power: 25, cost: 100000, name: "Уровень 5: +25 за тап" },
+      6: { power: 50, cost: 500000, name: "Уровень 6: +50 за тап" },
+      7: { power: 100, cost: 2000000, name: "Уровень 7: +100 за тап" },
+    };
 
     const balanceDisplay = document.getElementById('balanceDisplay');
     const pendingDisplay = document.getElementById('pendingDisplay');
@@ -542,11 +596,13 @@
     const syncDot = document.getElementById('syncDot');
     const syncText = document.getElementById('syncText');
     const userDisplay = document.getElementById('userDisplay');
+    const tapPowerDisplay = document.getElementById('tapPowerDisplay');
 
     function formatNumber(num) { return num.toLocaleString('en-US'); }
     function updateBalanceUI() {
       balanceDisplay.textContent = formatNumber(balance);
       pendingDisplay.textContent = pendingTaps;
+      tapPowerDisplay.textContent = `+${tapPower} за тап`;
     }
 
     async function loadData() {
@@ -558,6 +614,8 @@
         });
         const data = await res.json();
         balance = data.balance || 0;
+        tapPower = data.tap_power || 1;
+        upgradeLevel = data.upgrade_level || 1;
         if (userDisplay) {
           userDisplay.textContent = data.username || 'Аноним';
         }
@@ -570,8 +628,8 @@
     }
 
     tapButton.addEventListener('pointerdown', (e) => {
-      if (!dataLoaded) return; // Блокируем тапы пока данные не загружены
-      balance += 1;
+      if (!dataLoaded) return;
+      balance += tapPower;
       pendingTaps += 1;
       updateBalanceUI();
       const rect = tapStage.getBoundingClientRect();
@@ -579,7 +637,7 @@
       const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
       const plus = document.createElement('span');
       plus.className = 'float-plus';
-      plus.textContent = '+1';
+      plus.textContent = `+${tapPower}`;
       plus.style.left = `${x}px`;
       plus.style.top = `${y - 16}px`;
       tapStage.appendChild(plus);
@@ -695,6 +753,75 @@
       }
     }
 
+    async function loadUpgrades() {
+      const upgradeList = document.getElementById('upgradeList');
+      upgradeList.innerHTML = '';
+
+      for (let level = 2; level <= 7; level++) {
+        const upgrade = UPGRADES[level];
+        const card = document.createElement('div');
+        card.className = 'upgrade-card';
+        
+        if (level <= upgradeLevel) {
+          card.classList.add('owned');
+        } else if (balance < upgrade.cost) {
+          card.classList.add('locked');
+        }
+
+        card.innerHTML = `
+          <div class="upgrade-left">
+            <div class="upgrade-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+                <path d="M2 17l10 5 10-5"></path>
+                <path d="M2 12l10 5 10-5"></path>
+              </svg>
+            </div>
+            <div class="upgrade-info">
+              <span class="upgrade-title">${upgrade.name}</span>
+              <span class="upgrade-cost">${formatNumber(upgrade.cost)} T</span>
+            </div>
+          </div>
+          <button class="upgrade-btn ${level <= upgradeLevel ? 'owned' : 'buy'}" data-level="${level}" ${level <= upgradeLevel ? 'disabled' : ''}>
+            ${level <= upgradeLevel ? 'Куплено' : 'Купить'}
+          </button>
+        `;
+        upgradeList.appendChild(card);
+      }
+
+      upgradeList.querySelectorAll('.upgrade-btn.buy').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const level = Number(btn.dataset.level);
+          const upgrade = UPGRADES[level];
+          btn.textContent = 'Покупка...';
+          btn.disabled = true;
+          try {
+            const res = await fetch('/api/upgrade', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ level, init_data: initData })
+            });
+            const data = await res.json();
+            if (data.success) {
+              balance = data.balance;
+              tapPower = data.tap_power;
+              upgradeLevel = level;
+              updateBalanceUI();
+              tg.showPopup({ title: 'Улучшение куплено!', message: `Теперь +${tapPower} за тап` });
+              loadUpgrades();
+            } else {
+              tg.showPopup({ title: 'Ошибка', message: data.error || 'Не удалось купить' });
+              btn.textContent = 'Купить';
+              btn.disabled = false;
+            }
+          } catch (e) {
+            btn.textContent = 'Купить';
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
     async function loadLeaderboard() {
       try {
         const res = await fetch('/api/leaderboard');
@@ -729,6 +856,7 @@
         document.getElementById(`view-${target}`).classList.add('active');
         if (target === 'top') loadLeaderboard();
         if (target === 'tasks') loadTasks();
+        if (target === 'upgrades') loadUpgrades();
       });
     });
 
