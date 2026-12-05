@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tapoxovich</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --tg-bg: var(--tg-theme-bg-color, #ffffff);
+      --tg-text: var(--tg-theme-text-color, #1d1d1f);
+      --tg-hint: var(--tg-theme-hint-color, #8e8e93);
+      --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #f7f7f7);
+      --border: #eeeeee;
+      --border-strong: #e5e5e5;
+      --coin-yellow: #f8f900;
+      --lime: #d5f16a;
+      --lime-soft: #c6e78c;
+      --gold: #f8f900;
+      --silver: #e2e2e2;
+      --bronze: #ffa25d;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background-color: #f2f2f4;
+      color: var(--tg-text);
+      font-family: 'Inter', sans-serif;
+    }
+
+    .app-shell {
+      max-width: 430px;
+      height: 100dvh;
+      margin: 0 auto;
+      background-color: var(--tg-bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .top-bar {
+      padding: 16px 20px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .brand-coin {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--tg-text);
+      color: var(--tg-bg);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .sync-pill {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--tg-hint);
+      background: var(--tg-secondary-bg);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sync-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #a8d84a;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    .sync-dot.syncing {
+      background: #ffa25d;
+      transform: scale(1.3);
+    }
+
+    .views-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 20px 100px;
+    }
+
+    .view {
+      display: none;
+      flex-direction: column;
+      min-height: 100%;
+      animation: fadeUp 0.24s ease-out;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .tap-view {
+      align-items: center;
+      padding-top: 16px;
+    }
+
+    .balance-block {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .balance-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--tg-hint);
+    }
+
+    .balance-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .coin-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--coin-yellow);
+      border: 2px solid #111111;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      font-weight: 800;
+      color: #111111;
+    }
+
+    .balance-value {
+      font-size: 46px;
+      font-weight: 800;
+      letter-spacing: -2.2px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tap-stage {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      display: grid;
+      place-items: center;
+      margin: 20px 0;
+    }
+
+    .tap-button {
+      width: 210px;
+      height: 210px;
+      border-radius: 50%;
+      background: #111111;
+      border: 8px solid #2b2b2e;
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.14);
+      transition: transform 0.08s ease;
+      outline: none;
+    }
+
+    .tap-button:active {
+      transform: scale(0.94);
+      background: #1d1d1f;
+    }
+
+    .tap-emblem {
+      font-size: 76px;
+      font-weight: 800;
+      pointer-events: none;
+    }
+
+    .sticker-tag {
+      position: absolute;
+      top: 4px;
+      right: -4px;
+      background: var(--lime);
+      color: #111111;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 12px;
+      transform: rotate(10deg);
+      pointer-events: none;
+    }
+
+    .float-plus {
+      position: absolute;
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--tg-text);
+      pointer-events: none;
+      animation: floatUp 0.7s ease-out forwards;
+      z-index: 10;
+    }
+
+    @keyframes floatUp {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.9);
+      }
+
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -86px) scale(1.15);
+      }
+    }
+
+    .tap-footer {
+      width: 100%;
+      background: var(--tg-secondary-bg);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .tap-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tap-stat-label {
+      font-size: 12px;
+      color: var(--tg-hint);
+    }
+
+    .tap-stat-val {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .section-head {
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -1.4px;
+    }
+
+    .task-list,
+    .leader-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .task-card,
+    .leader-row {
+      background: var(--tg-secondary-bg);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .task-left,
+    .leader-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .task-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: var(--tg-bg);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .task-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .task-title,
+    .leader-name {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-reward {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--tg-hint);
+    }
+
+    .task-btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 20px;
+      border: none;
+      background: #111111;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      font-size: 13px;
+    }
+
+    .task-btn:active {
+      transform: scale(0.95);
+    }
+
+    .task-btn.done {
+      background: var(--lime-soft);
+      color: #111111;
+      cursor: default;
+    }
+
+    .task-btn.check {
+      background: #3390ec;
+      color: #ffffff;
+    }
+
+    .rank-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--tg-secondary-bg);
+      font-size: 13px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .rank-1 {
+      background: var(--gold);
+      color: #111111;
+    }
+
+    .rank-2 {
+      background: var(--silver);
+      color: #111111;
+    }
+
+    .rank-3 {
+      background: var(--bronze);
+      color: #111111;
+    }
+
+    .leader-score {
+      font-size: 15px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .tab-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 20px;
+      right: 20px;
+      height: 64px;
+      background: var(--tg-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 32px;
+      padding: 6px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+      z-index: 20;
+    }
+
+    .tab-item {
+      border: none;
+      background: transparent;
+      border-radius: 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      color: var(--tg-hint);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-item.active {
+      background: #111111;
+      color: #ffffff;
+    }
+
+    .tab-item svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .error-msg {
+      color: #ff3b30;
+      font-size: 12px;
+      margin-top: 6px;
+      font-weight: 500;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand"><span class="brand-coin">T</span><span>Tapoxovich</span></div>
+      <div class="sync-pill"><span class="sync-dot" id="syncDot"></span><span id="syncText">Синхронизировано</span>
+      </div>
+    </header>
+    <main class="views-container">
+      <section class="view tap-view active" id="view-tap">
+        <div class="balance-block">
+          <span class="balance-label">Баланс</span>
+          <div class="balance-row">
+            <div class="coin-badge">T</div>
+            <div class="balance-value" id="balanceDisplay">0</div>
+          </div>
+        </div>
+        <div class="tap-stage" id="tapStage">
+          <div class="sticker-tag">+1 за тап ↗</div>
+          <button class="tap-button" id="tapButton"><span class="tap-emblem">T</span></button>
+        </div>
+        <div class="tap-footer">
+          <div class="tap-stat"><span class="tap-stat-label">В очереди</span><span class="tap-stat-val"
+              id="pendingDisplay">0</span></div>
+          <div class="tap-stat" style="text-align: right;"><span class="tap-stat-label">Лимит</span><span
+              class="tap-stat-val">15 / 1.5с</span></div>
+        </div>
+      </section>
+      <section class="view" id="view-tasks">
+        <div class="section-head">
+          <h1 class="section-title">Задания</h1>
+        </div>
+        <div class="task-list" id="taskList"></div>
+      </section>
+      <section class="view" id="view-top">
+        <div class="section-head">
+          <h1 class="section-title">Топ игроков</h1>
+        </div>
+        <div class="leader-list" id="leaderList"></div>
+      </section>
+    </main>
+    <nav class="tab-bar">
+      <button class="tab-item active" data-tab="tap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 8v8M9 8h6"></path>
+        </svg>
+        <span>Тапалка</span>
+      </button>
+      <button class="tab-item" data-tab="tasks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+          <polyline points="9 12 11 14 15 10"></polyline>
+        </svg>
+        <span>Задания</span>
+      </button>
+      <button class="tab-item" data-tab="top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"></path>
+        </svg>
+        <span>Топ</span>
+      </button>
+    </nav>
+  </div>
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+    const initData = tg.initData || "";
+
+    let balance = 0;
+    let pendingTaps = 0;
+
+    const balanceDisplay = document.getElementById('balanceDisplay');
+    const pendingDisplay = document.getElementById('pendingDisplay');
+    const tapButton = document.getElementById('tapButton');
+    const tapStage = document.getElementById('tapStage');
+    const syncDot = document.getElementById('syncDot');
+    const syncText = document.getElementById('syncText');
+
+    function formatNumber(num) { return num.toLocaleString('en-US'); }
+    function updateBalanceUI() {
+      balanceDisplay.textContent = formatNumber(balance);
+      pendingDisplay.textContent = pendingTaps;
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch('/api/me', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ init_data: initData })
+        });
+        const data = await res.json();
+        balance = data.balance || 0;
+        updateBalanceUI();
+      } catch (e) { console.error("Ошибка:", e); }
+    }
+
+    tapButton.addEventListener('pointerdown', (e) => {
+      balance += 1;
+      pendingTaps += 1;
+      updateBalanceUI();
+      const rect = tapStage.getBoundingClientRect();
+      const x = e.clientX ? e.clientX - rect.left : rect.width / 2;
+      const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
+      const plus = document.createElement('span');
+      plus.className = 'float-plus';
+      plus.textContent = '+1';
+      plus.style.left = `${x}px`;
+      plus.style.top = `${y - 16}px`;
+      tapStage.appendChild(plus);
+      setTimeout(() => plus.remove(), 700);
+    });
+
+    setInterval(async () => {
+      if (pendingTaps === 0) return;
+      const batch = Math.min(pendingTaps, 15);
+      syncDot.classList.add('syncing');
+      syncText.textContent = `Отправка +${batch}...`;
+      try {
+        const res = await fetch('/api/tap', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: batch, init_data: initData })
+        });
+        const data = await res.json();
+        balance = data.balance;
+        pendingTaps -= batch;
+        updateBalanceUI();
+      } catch (e) { console.error(e); }
+      finally {
+        syncDot.classList.remove('syncing');
+        syncText.textContent = 'Синхронизировано';
+      }
+    }, 1500);
+
+    async function loadTasks() {
+      try {
+        const res = await fetch(`/api/tasks?init_data=${encodeURIComponent(initData)}`);
+        const tasks = await res.json();
+        const taskList = document.getElementById('taskList');
+        taskList.innerHTML = '';
+
+        tasks.forEach(task => {
+          const card = document.createElement('div');
+          card.className = 'task-card';
+          card.style.flexWrap = 'wrap';
+
+          let btnHtml = '';
+          if (task.done) {
+            btnHtml = `<button class="task-btn done" disabled>Выполнено</button>`;
+          } else {
+            btnHtml = `
+              <button class="task-btn" data-action="open">Подписаться</button>
+              <button class="task-btn check" data-action="check" data-id="${task.id}" style="margin-top:8px">Проверить</button>
+            `;
+          }
+
+          card.innerHTML = `
+            <div class="task-left">
+              <div class="task-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="8.5" cy="7" r="4"></circle>
+                </svg>
+              </div>
+              <div class="task-info">
+                <span class="task-title">${task.title}</span>
+                <span class="task-reward">+${formatNumber(task.reward)} T</span>
+                <span class="error-msg" style="display:none"></span>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:flex-end;">
+              ${btnHtml}
+            </div>
+          `;
+          taskList.appendChild(card);
+        });
+
+        taskList.querySelectorAll('[data-action="open"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            tg.openTelegramLink('https://t.me/zxx42');
+          });
+        });
+
+        taskList.querySelectorAll('[data-action="check"]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = Number(btn.dataset.id);
+            btn.textContent = 'Проверка...';
+            btn.disabled = true;
+            const errorMsg = btn.closest('.task-card').querySelector('.error-msg');
+            errorMsg.style.display = 'none';
+            try {
+              const res = await fetch('/api/task/complete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ task_id: id, init_data: initData })
+              });
+              const data = await res.json();
+              if (data.error) {
+                errorMsg.textContent = data.error;
+                errorMsg.style.display = 'block';
+                btn.textContent = 'Проверить';
+                btn.disabled = false;
+              } else {
+                balance = data.balance;
+                updateBalanceUI();
+                tg.showPopup({ title: 'Успех!', message: `+${data.reward} T` });
+                loadTasks();
+              }
+            } catch (e) {
+              errorMsg.textContent = 'Ошибка сети';
+              errorMsg.style.display = 'block';
+              btn.textContent = 'Проверить';
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        document.getElementById('taskList').innerHTML = '<p style="text-align:center">Ошибка загрузки</p>';
+      }
+    }
+
+    async function loadLeaderboard() {
+      try {
+        const res = await fetch('/api/leaderboard');
+        const leaders = await res.json();
+        const leaderList = document.getElementById('leaderList');
+        leaderList.innerHTML = '';
+        leaders.forEach((user, idx) => {
+          const rank = idx + 1;
+          const row = document.createElement('div');
+          row.className = 'leader-row';
+          const rankClass = rank <= 3 ? `rank-${rank}` : '';
+          row.innerHTML = `
+            <div class="leader-left">
+              <div class="rank-badge ${rankClass}">${rank}</div>
+              <span class="leader-name">${user.username || 'Аноним'}</span>
+            </div>
+            <span class="leader-score">${formatNumber(user.balance)}</span>
+          `;
+          leaderList.appendChild(row);
+        });
+      } catch (e) {
+        document.getElementById('leaderList').innerHTML = '<p style="text-align:center">Ошибка</p>';
+      }
+    }
+
+    document.querySelectorAll('.tab-item').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.tab;
+        document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById(`view-${target}`).classList.add('active');
+        if (target === 'top') loadLeaderboard();
+        if (target === 'tasks') loadTasks();
+      });
+    });
+
+    loadData();
+  </script>
+</body>
+
+</html>
