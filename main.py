@@ -1,4 +1,4 @@
-import hmac, hashlib, json, requests
+import hmac, hashlib, json, requests, os
 from urllib.parse import unquote
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -15,8 +15,7 @@ from database import (
     is_task_completed,
 )
 
-# 👇 ВСТАВЬ СЮДА СВОЙ ТОКЕН В КАВЫЧКАХ
-BOT_TOKEN = "9063472318:AAHr5KXlbaRw_9pFNcB63nNgaUVUAG88GRw"
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 
 # 👇 УКАЖИ USERNAME СВОЕГО КАНАЛА БЕЗ @
 CHANNEL_USERNAME = "zxx42"
