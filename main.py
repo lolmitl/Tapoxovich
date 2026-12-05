@@ -21,7 +21,6 @@ CHANNEL_USERNAME = "zxx42"
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# Система улучшений
 UPGRADES = {
     2: {"power": 2, "cost": 1000, "name": "Уровень 2: +2 за тап"},
     3: {"power": 5, "cost": 5000, "name": "Уровень 3: +5 за тап"},
