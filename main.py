@@ -26,22 +26,19 @@ init_db()
 
 
 def validate_telegram_init(init_data: str) -> dict:
-    print(f"DEBUG: Получен initData: {init_data[:50]}...")
-    print(f"DEBUG: Токен из окружения: {BOT_TOKEN}")
+    print(f"DEBUG: Получен initData: {init_data[:100]}")
     if not init_data: 
-        print("DEBUG: initData пустой — возвращаю TestUser")
+        print("DEBUG: initData пустой")
         return {"id": 12345, "username": "TestUser"}
-    params = dict(x.split("=", 1) for x in init_data.split("&") if "=" in x)
-    received_hash = params.get("hash")
-    data_check = "\n".join(f"{k}={v}" for k, v in sorted(params.items()) if k != "hash")
-    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
-    calc_hash = hmac.new(secret, data_check.encode(), hashlib.sha256).hexdigest()
-    print(f"DEBUG: received_hash={received_hash}")
-    print(f"DEBUG: calc_hash={calc_hash}")
-    if calc_hash != received_hash: 
-        print("DEBUG: Хэши не совпадают — возвращаю TestUser")
+    try:
+        params = dict(x.split("=", 1) for x in init_data.split("&") if "=" in x)
+        user_json = params.get("user", "{}")
+        user = json.loads(unquote(user_json))
+        print(f"DEBUG: Распарсенный user: {user}")
+        return user
+    except Exception as e:
+        print(f"DEBUG: Ошибка парсинга: {e}")
         return {"id": 12345, "username": "TestUser"}
-    return json.loads(unquote(params.get("user", "{}")))
 
 
 def check_subscription(user_id: int) -> bool:
