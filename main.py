@@ -1,9 +1,9 @@
 import json, requests, os, statistics, secrets
 from urllib.parse import unquote
 from datetime import datetime, timedelta
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List, Optional
 from database import (
@@ -17,15 +17,13 @@ from database import (
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 CHANNEL_USERNAME = "zxx42"
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")  # Поменяй на свой!
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# Сессии для админки (простые, в памяти)
 admin_sessions = {}
 
-# === НАСТРОЙКИ АНТИЧИТА ===
 MAX_TAPS_PER_SECOND = 25
 MIN_TIME_SPREAD_MS = 5
 MIN_COORD_SPREAD_PX = 15
@@ -86,8 +84,6 @@ def analyze_taps(taps: List[dict]) -> bool:
                 return True
     return False
 
-# === МОДЕЛИ ===
-
 class TapRequest(BaseModel):
     taps: List[dict]
     init_data: str
@@ -104,8 +100,6 @@ class AdminAction(BaseModel):
     user_id: Optional[int] = None
     duration_hours: Optional[int] = None
     password: str
-
-# === ПУБЛИЧНЫЕ ЭНДПОИНТЫ ===
 
 @app.get("/")
 def index():
@@ -163,25 +157,23 @@ def tap(req: TapRequest):
     user_id = user["id"]
     get_or_create_user(user_id, user.get("username", "Аноним"))
     
-    # Проверка бана
     if is_user_banned(user_id):
         return {"balance": 0, "banned": True, "message": "Вы забанены"}
     
     taps = req.taps[:MAX_BATCH_SIZE]
     if not taps:
-        return {"balance": get_user(user_id)["balance"], "suspicious": False}
+        user_data = get_user(user_id)
+        return {"balance": user_data["balance"], "suspicious": False}
     
     suspicious = analyze_taps(taps)
     if suspicious:
         mark_suspicious(user_id)
-        return {"balance": get_user(user_id)["balance"], "suspicious": True}
+        user_data = get_user(user_id)
+        return {"balance": user_data["balance"], "suspicious": True}
     else:
         reset_suspicious(user_id)
     
-    # Определяем, идет ли турнир
     tournament_active = is_tournament_active()
-    
-    # Начисляем: основной баланс всегда, турнирный — если турнир активен
     add_balance(user_id, len(taps), tournament_amount=len(taps) if tournament_active else 0)
     
     user_data = get_user(user_id)
@@ -213,16 +205,21 @@ def complete_task(req: TaskRequest):
         if not check_subscription(user_id):
             return {"balance": get_user(user_id)["balance"], "reward": 0, "error": "Ты не подписан на канал"}
     
-    add_balance(user_id, task["reward"], tournament_amount=task["reward"] if is_tournament_active() else 0)
+    tournament_active = is_tournament_active()
+    add_balance(user_id, task["reward"], tournament_amount=task["reward"] if tournament_active else 0)
     mark_task_completed(user_id, req.task_id)
     return {"balance": get_user(user_id)["balance"], "reward": task["reward"]}
 
 @app.get("/api/leaderboard")
 def leaderboard():
-    tournament_active = is_tournament_active()
-    if tournament_active:
-        return {"tournament": True, "data": get_tournament_leaderboard()}
-    return {"tournament": False, "data": get_leaderboard()}
+    try:
+        tournament_active = is_tournament_active()
+        if tournament_active:
+            return {"tournament": True, "data": get_tournament_leaderboard()}
+        return {"tournament": False, "data": get_leaderboard()}
+    except Exception as e:
+        print(f"Ошибка лидерборда: {e}")
+        return {"tournament": False, "data": []}
 
 @app.get("/api/tasks")
 def tasks(init_data: str = ""):
@@ -237,7 +234,7 @@ def me(init_data: str = ""):
     get_or_create_user(user_id, user.get("username", "Аноним"))
     user_data = get_user(user_id)
     if not user_data:
-        return {"balance": 0, "tournament_balance": 0}
+        return {"balance": 0, "tournament_balance": 0, "is_suspicious": False, "is_banned": False, "tournament_active": False}
     return {
         "balance": user_data.get("balance", 0),
         "tournament_balance": user_data.get("tournament_balance", 0),
