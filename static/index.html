@@ -606,7 +606,10 @@
       tapPowerDisplay.textContent = `+${tapPower} за тап`;
     }
 
-    async function loadData() {
+   async function loadData() {
+  const debugEl = document.getElementById('debugInfo');
+  if (debugEl) debugEl.style.display = 'block';
+  
   try {
     const res = await fetch('/api/me', {
       method: 'POST',
@@ -614,27 +617,28 @@
       body: JSON.stringify({ init_data: initData })
     });
     const data = await res.json();
-    console.log('DEBUG loadData:', data); // Добавили отладку
+    
+    // Показываем отладку на экране
+    if (debugEl) {
+      debugEl.textContent = `Ответ сервера: ${JSON.stringify(data).substring(0, 100)}`;
+    }
+    
     balance = data.balance || 0;
     tapPower = data.tap_power || 1;
     upgradeLevel = data.upgrade_level || 1;
     
-    // Обновляем ник в шапке
     if (userDisplay && data.username) {
       userDisplay.textContent = data.username;
-      console.log('Ник обновлён:', data.username);
-    } else {
-      console.log('userDisplay или username отсутствует');
     }
     
     dataLoaded = true;
     updateBalanceUI();
   } catch (e) { 
-    console.error("Ошибка loadData:", e);
+    console.error("Ошибка:", e);
     balanceDisplay.textContent = 'Ошибка';
+    if (debugEl) debugEl.textContent = `Ошибка: ${e.message}`;
   }
 }
-
     tapButton.addEventListener('pointerdown', (e) => {
       if (!dataLoaded) return;
       balance += tapPower;
