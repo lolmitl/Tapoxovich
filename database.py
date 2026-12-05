@@ -1,6 +1,6 @@
 import os
 from supabase import create_client, Client
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
@@ -41,7 +41,6 @@ def is_user_banned(user_id: int) -> bool:
     return user.get('is_banned', False) if user else False
 
 def add_balance(user_id: int, amount: int, tournament_amount: int = 0):
-    """Начисляет основной и/или турнирный баланс."""
     user = get_user(user_id)
     if not user:
         return
@@ -57,11 +56,14 @@ def ban_user(user_id: int, admin_name: str = "admin"):
     if not user:
         return False
     supabase.table('users').update({'is_banned': True}).eq('id', user_id).execute()
-    supabase.table('admin_actions').insert({
-        'admin_name': admin_name,
-        'action': 'ban',
-        'target_user': user.get('username', str(user_id))
-    }).execute()
+    try:
+        supabase.table('admin_actions').insert({
+            'admin_name': admin_name,
+            'action': 'ban',
+            'target_user': user.get('username', str(user_id))
+        }).execute()
+    except:
+        pass
     return True
 
 def unban_user(user_id: int, admin_name: str = "admin"):
@@ -69,16 +71,19 @@ def unban_user(user_id: int, admin_name: str = "admin"):
     if not user:
         return False
     supabase.table('users').update({'is_banned': False}).eq('id', user_id).execute()
-    supabase.table('admin_actions').insert({
-        'admin_name': admin_name,
-        'action': 'unban',
-        'target_user': user.get('username', str(user_id))
-    }).execute()
+    try:
+        supabase.table('admin_actions').insert({
+            'admin_name': admin_name,
+            'action': 'unban',
+            'target_user': user.get('username', str(user_id))
+        }).execute()
+    except:
+        pass
     return True
 
 def reset_tournament_balance():
     """Сбрасывает турнирный баланс у всех."""
-    supabase.table('users').update({'tournament_balance': 0}).neq('id', 0).execute()
+    supabase.table('users').update({'tournament_balance': 0}).execute()
 
 def reset_user_balance(user_id: int):
     supabase.table('users').update({'balance': 0, 'tournament_balance': 0}).eq('id', user_id).execute()
@@ -90,7 +95,6 @@ def get_leaderboard(limit=50):
     return [{"id": r['id'], "username": r['username'] or "Аноним", "balance": r['balance'], "is_suspicious": r['is_suspicious']} for r in result.data]
 
 def get_tournament_leaderboard(limit=50):
-    """Топ по турнирному балансу."""
     result = supabase.table('users').select('id, username, tournament_balance, is_suspicious, is_banned').eq('is_banned', False).order('tournament_balance', desc=True).limit(limit).execute()
     return [{"id": r['id'], "username": r['username'] or "Аноним", "balance": r['tournament_balance'], "is_suspicious": r['is_suspicious']} for r in result.data]
 
@@ -108,7 +112,6 @@ def start_tournament(duration_hours: int = 72):
         'started_at': 'now()',
         'duration_hours': duration_hours
     }).eq('id', 1).execute()
-    # Сбрасываем турнирные счетчики
     reset_tournament_balance()
 
 def stop_tournament():
@@ -118,13 +121,20 @@ def is_tournament_active() -> bool:
     settings = get_tournament_settings()
     if not settings.get('is_active'):
         return False
-    # Проверяем, не истекло ли время
     if settings.get('started_at'):
-        started = datetime.fromisoformat(settings['started_at'].replace('Z', '+00:00'))
-        duration = timedelta(hours=settings.get('duration_hours', 72))
-        if datetime.now(started.tzinfo) - started > duration:
-            stop_tournament()
-            return False
+        try:
+            started_str = settings['started_at']
+            if started_str.endswith('Z'):
+                started_str = started_str[:-1] + '+00:00'
+            started = datetime.fromisoformat(started_str)
+            if started.tzinfo is None:
+                started = started.replace(tzinfo=timezone.utc)
+            duration = timedelta(hours=settings.get('duration_hours', 72))
+            if datetime.now(timezone.utc) - started > duration:
+                stop_tournament()
+                return False
+        except Exception as e:
+            print(f"Ошибка проверки времени турнира: {e}")
     return True
 
 # ===== АНТИЧИТ =====
@@ -164,20 +174,58 @@ def get_user_tasks_status(user_id: int):
 # ===== АДМИН СТАТИСТИКА =====
 
 def get_admin_stats():
-    total = supabase.table('users').select('id', count='exact').execute()
-    active_24h = supabase.table('users').select('id', count='exact').gte('last_active_at', (datetime.utcnow() - timedelta(hours=24)).isoformat()).execute()
-    suspicious = supabase.table('users').select('id', count='exact').eq('is_suspicious', True).execute()
-    banned = supabase.table('users').select('id', count='exact').eq('is_banned', True).execute()
-    tournament = supabase.table('users').select('id, username, tournament_balance').eq('is_banned', False).order('tournament_balance', desc=True).limit(1).execute()
-    
-    return {
-        'total_users': total.count or 0,
-        'active_24h': active_24h.count or 0,
-        'suspicious': suspicious.count or 0,
-        'banned': banned.count or 0,
-        'tournament_leader': tournament.data[0] if tournament.data else None
-    }
+    try:
+        all_users = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at').execute()
+        users = all_users.data or []
+        
+        now = datetime.now(timezone.utc)
+        active_24h = 0
+        suspicious_count = 0
+        banned_count = 0
+        tournament_leader = None
+        
+        for u in users:
+            if u.get('is_banned'):
+                banned_count += 1
+            if u.get('is_suspicious'):
+                suspicious_count += 1
+            if u.get('last_active_at'):
+                try:
+                    last_active = u['last_active_at']
+                    if isinstance(last_active, str):
+                        if last_active.endswith('Z'):
+                            last_active = last_active[:-1] + '+00:00'
+                        last_active = datetime.fromisoformat(last_active)
+                    if last_active.tzinfo is None:
+                        last_active = last_active.replace(tzinfo=timezone.utc)
+                    if (now - last_active).total_seconds() < 24 * 3600:
+                        active_24h += 1
+                except:
+                    pass
+        
+        # Находим лидера турнира
+        tournament_users = [u for u in users if not u.get('is_banned')]
+        tournament_users.sort(key=lambda x: x.get('tournament_balance', 0), reverse=True)
+        if tournament_users:
+            tournament_leader = tournament_users[0]
+        
+        return {
+            'total_users': len(users),
+            'active_24h': active_24h,
+            'suspicious': suspicious_count,
+            'banned': banned_count,
+            'tournament_leader': tournament_leader
+        }
+    except Exception as e:
+        print(f"Ошибка get_admin_stats: {e}")
+        return {
+            'total_users': 0,
+            'active_24h': 0,
+            'suspicious': 0,
+            'banned': 0,
+            'tournament_leader': None
+        }
 
 def get_all_users(limit=100):
     result = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at').order('balance', desc=True).limit(limit).execute()
-    return result.data
+    return result.data or []
