@@ -463,7 +463,10 @@
   <div class="app-shell">
     <header class="top-bar">
       <div class="brand"><span class="brand-coin">T</span><span>Tapoxovich</span></div>
-      <div class="sync-pill"><span class="sync-dot" id="syncDot"></span><span id="syncText">Синхронизировано</span>
+      <div class="sync-pill">
+        <span id="userDisplay" style="font-weight: 600; margin-right: 8px;">Загрузка...</span>
+        <span class="sync-dot" id="syncDot"></span>
+        <span id="syncText">Синхронизировано</span>
       </div>
     </header>
     <main class="views-container">
@@ -537,6 +540,7 @@
     const tapStage = document.getElementById('tapStage');
     const syncDot = document.getElementById('syncDot');
     const syncText = document.getElementById('syncText');
+    const userDisplay = document.getElementById('userDisplay');
 
     function formatNumber(num) { return num.toLocaleString('en-US'); }
     function updateBalanceUI() {
@@ -553,6 +557,10 @@
         });
         const data = await res.json();
         balance = data.balance || 0;
+        // Показываем username в шапке
+        if (userDisplay) {
+          userDisplay.textContent = data.username || 'Аноним';
+        }
         updateBalanceUI();
       } catch (e) { console.error("Ошибка:", e); }
     }
@@ -688,7 +696,8 @@
         const leaders = await res.json();
         const leaderList = document.getElementById('leaderList');
         leaderList.innerHTML = '';
-        leaders.forEach((user, idx) => {
+        // Фильтруем TestUser (id=12345)
+        leaders.filter(u => u.id !== 12345).forEach((user, idx) => {
           const rank = idx + 1;
           const row = document.createElement('div');
           row.className = 'leader-row';
