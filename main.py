@@ -1,27 +1,35 @@
-import json, requests, os, statistics
+import json, requests, os, statistics, secrets
 from urllib.parse import unquote
-from fastapi import FastAPI, HTTPException
+from datetime import datetime, timedelta
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 from database import (
-    get_or_create_user, add_balance, get_user, get_leaderboard,
-    get_user_tasks_status, mark_task_completed, is_task_completed,
-    mark_suspicious, reset_suspicious,
+    get_or_create_user, get_user, add_balance, get_leaderboard,
+    get_tournament_leaderboard, get_user_tasks_status, mark_task_completed,
+    is_task_completed, mark_suspicious, reset_suspicious,
+    get_tournament_settings, start_tournament, stop_tournament, is_tournament_active,
+    ban_user, unban_user, reset_user_balance, reset_tournament_balance,
+    get_admin_stats, get_all_users, is_user_banned,
 )
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 CHANNEL_USERNAME = "zxx42"
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")  # Поменяй на свой!
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+# Сессии для админки (простые, в памяти)
+admin_sessions = {}
+
 # === НАСТРОЙКИ АНТИЧИТА ===
-MAX_TAPS_PER_SECOND = 25       # физический лимит человека
-MIN_TIME_SPREAD_MS = 5         # минимальное std отклонение интервалов
-MIN_COORD_SPREAD_PX = 15       # минимальный разброс координат
-MAX_BATCH_SIZE = 30            # максимум кликов в одном пакете
+MAX_TAPS_PER_SECOND = 25
+MIN_TIME_SPREAD_MS = 5
+MIN_COORD_SPREAD_PX = 15
+MAX_BATCH_SIZE = 30
 
 def validate_telegram_init(init_data: str) -> dict:
     if not init_data:
@@ -47,16 +55,11 @@ def check_subscription(user_id: int) -> bool:
         return False
 
 def analyze_taps(taps: List[dict]) -> bool:
-    """Возвращает True если паттерн кликов подозрительный."""
     if len(taps) < 3:
         return False
-
-    # 1. Проверка isTrusted
     untrusted = sum(1 for t in taps if not t.get("trusted", True))
     if untrusted > len(taps) * 0.3:
         return True
-
-    # 2. Проверка координат — все клики в одной точке?
     xs = [t.get("x", 0) for t in taps]
     ys = [t.get("y", 0) for t in taps]
     try:
@@ -66,8 +69,6 @@ def analyze_taps(taps: List[dict]) -> bool:
         x_spread, y_spread = 100, 100
     if x_spread < MIN_COORD_SPREAD_PX and y_spread < MIN_COORD_SPREAD_PX:
         return True
-
-    # 3. Проверка интервалов — слишком регулярные?
     times = sorted([t.get("time", 0) for t in taps])
     intervals = [times[i+1] - times[i] for i in range(len(times)-1) if times[i+1] > times[i]]
     if len(intervals) >= 3:
@@ -77,16 +78,15 @@ def analyze_taps(taps: List[dict]) -> bool:
                 return True
         except Exception:
             pass
-
-    # 4. Проверка скорости
     if len(times) >= 2:
         duration_sec = (times[-1] - times[0]) / 1000.0
         if duration_sec > 0:
             cps = len(taps) / duration_sec
             if cps > MAX_TAPS_PER_SECOND:
                 return True
-
     return False
+
+# === МОДЕЛИ ===
 
 class TapRequest(BaseModel):
     taps: List[dict]
@@ -96,59 +96,133 @@ class TaskRequest(BaseModel):
     task_id: int
     init_data: str
 
+class AdminLogin(BaseModel):
+    password: str
+
+class AdminAction(BaseModel):
+    action: str
+    user_id: Optional[int] = None
+    duration_hours: Optional[int] = None
+    password: str
+
+# === ПУБЛИЧНЫЕ ЭНДПОИНТЫ ===
+
 @app.get("/")
 def index():
     return FileResponse("static/index.html")
+
+@app.get("/admin")
+def admin_page():
+    return FileResponse("static/admin.html")
+
+@app.post("/api/admin/login")
+def admin_login(req: AdminLogin):
+    if req.password == ADMIN_PASSWORD:
+        session_id = secrets.token_hex(32)
+        admin_sessions[session_id] = datetime.utcnow() + timedelta(hours=2)
+        return {"success": True, "session": session_id}
+    raise HTTPException(401, "Неверный пароль")
+
+@app.post("/api/admin/action")
+def admin_action(req: AdminAction):
+    if req.password != ADMIN_PASSWORD:
+        raise HTTPException(401, "Неверный пароль")
+    
+    if req.action == "start_tournament":
+        start_tournament(req.duration_hours or 72)
+        return {"success": True, "message": "Турнир запущен"}
+    elif req.action == "stop_tournament":
+        stop_tournament()
+        return {"success": True, "message": "Турнир остановлен"}
+    elif req.action == "reset_tournament":
+        reset_tournament_balance()
+        return {"success": True, "message": "Турнирные счетчики сброшены"}
+    elif req.action == "ban" and req.user_id:
+        ban_user(req.user_id)
+        return {"success": True, "message": "Пользователь забанен"}
+    elif req.action == "unban" and req.user_id:
+        unban_user(req.user_id)
+        return {"success": True, "message": "Пользователь разбанен"}
+    elif req.action == "reset_user" and req.user_id:
+        reset_user_balance(req.user_id)
+        return {"success": True, "message": "Баланс сброшен"}
+    elif req.action == "stats":
+        return {"success": True, "data": get_admin_stats()}
+    elif req.action == "users":
+        return {"success": True, "data": get_all_users()}
+    
+    raise HTTPException(400, "Неизвестное действие")
+
+@app.get("/api/tournament/status")
+def tournament_status():
+    return get_tournament_settings()
 
 @app.post("/api/tap")
 def tap(req: TapRequest):
     user = validate_telegram_init(req.init_data)
     user_id = user["id"]
     get_or_create_user(user_id, user.get("username", "Аноним"))
-
-    # Ограничиваем размер батча
+    
+    # Проверка бана
+    if is_user_banned(user_id):
+        return {"balance": 0, "banned": True, "message": "Вы забанены"}
+    
     taps = req.taps[:MAX_BATCH_SIZE]
     if not taps:
         return {"balance": get_user(user_id)["balance"], "suspicious": False}
-
-    # Анализируем паттерн
+    
     suspicious = analyze_taps(taps)
     if suspicious:
         mark_suspicious(user_id)
-        # Читерам не начисляем клики!
         return {"balance": get_user(user_id)["balance"], "suspicious": True}
     else:
         reset_suspicious(user_id)
-
-    add_balance(user_id, len(taps))
+    
+    # Определяем, идет ли турнир
+    tournament_active = is_tournament_active()
+    
+    # Начисляем: основной баланс всегда, турнирный — если турнир активен
+    add_balance(user_id, len(taps), tournament_amount=len(taps) if tournament_active else 0)
+    
     user_data = get_user(user_id)
-    return {"balance": user_data["balance"], "suspicious": user_data.get("is_suspicious", False)}
+    return {
+        "balance": user_data["balance"],
+        "tournament_balance": user_data.get("tournament_balance", 0),
+        "tournament_active": tournament_active,
+        "suspicious": user_data.get("is_suspicious", False)
+    }
 
 @app.post("/api/task/complete")
 def complete_task(req: TaskRequest):
     user = validate_telegram_init(req.init_data)
     user_id = user["id"]
     get_or_create_user(user_id, user.get("username", "Аноним"))
-
+    
+    if is_user_banned(user_id):
+        return {"balance": 0, "error": "Вы забанены"}
+    
     if is_task_completed(user_id, req.task_id):
         return {"balance": get_user(user_id)["balance"], "reward": 0, "already_done": True}
-
+    
     tasks = {t["id"]: t for t in get_user_tasks_status(user_id)}
     if req.task_id not in tasks:
         raise HTTPException(404, "Task not found")
-
+    
     task = tasks[req.task_id]
     if task["type"] == "subscribe":
         if not check_subscription(user_id):
             return {"balance": get_user(user_id)["balance"], "reward": 0, "error": "Ты не подписан на канал"}
-
-    add_balance(user_id, task["reward"])
+    
+    add_balance(user_id, task["reward"], tournament_amount=task["reward"] if is_tournament_active() else 0)
     mark_task_completed(user_id, req.task_id)
     return {"balance": get_user(user_id)["balance"], "reward": task["reward"]}
 
 @app.get("/api/leaderboard")
 def leaderboard():
-    return get_leaderboard()
+    tournament_active = is_tournament_active()
+    if tournament_active:
+        return {"tournament": True, "data": get_tournament_leaderboard()}
+    return {"tournament": False, "data": get_leaderboard()}
 
 @app.get("/api/tasks")
 def tasks(init_data: str = ""):
@@ -159,5 +233,15 @@ def tasks(init_data: str = ""):
 @app.post("/api/me")
 def me(init_data: str = ""):
     user = validate_telegram_init(init_data)
-    get_or_create_user(user["id"], user.get("username", "Аноним"))
-    return get_user(user["id"])
+    user_id = user["id"]
+    get_or_create_user(user_id, user.get("username", "Аноним"))
+    user_data = get_user(user_id)
+    if not user_data:
+        return {"balance": 0, "tournament_balance": 0}
+    return {
+        "balance": user_data.get("balance", 0),
+        "tournament_balance": user_data.get("tournament_balance", 0),
+        "is_suspicious": user_data.get("is_suspicious", False),
+        "is_banned": user_data.get("is_banned", False),
+        "tournament_active": is_tournament_active()
+    }
