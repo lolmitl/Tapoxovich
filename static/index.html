@@ -278,9 +278,37 @@
         }
       }
 
-      if (referralLinkEl && myUserId && botUsername) {
-        const link = `https://t.me/${botUsername}?start=ref_${myUserId}`;
+      // Ссылка ведёт на Web App с параметром ref
+      if (referralLinkEl && myUserId) {
+        const baseUrl = window.location.origin;
+        const link = `${baseUrl}/?ref=${myUserId}`;
         referralLinkEl.textContent = link;
+      }
+    }
+
+    async function acceptReferral(refUserId) {
+      if (!myUserId || !refUserId) return;
+      if (myUserId === refUserId) return;
+      if (localStorage.getItem('ref_processed')) return;
+      
+      try {
+        const res = await fetch('/api/referral/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: myUserId, referrer_id: refUserId })
+        });
+        const data = await res.json();
+        if (data.success) {
+          localStorage.setItem('ref_processed', 'true');
+          console.log('Реферал принят:', refUserId);
+          // Перезагружаем данные чтобы обновить баланс
+          await loadData();
+        } else {
+          console.log('Реферал не принят:', data.message);
+          localStorage.setItem('ref_processed', 'true');
+        }
+      } catch (e) {
+        console.error('Ошибка принятия реферала:', e);
       }
     }
 
@@ -504,7 +532,21 @@
       });
     });
 
-    loadData();
+    // === ЗАПУСК: сначала грузим данные, потом обрабатываем реферала из URL ===
+    (async function init() {
+      await loadData();
+      
+      // Читаем параметр ref из URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const refParam = urlParams.get('ref');
+      
+      if (refParam && myUserId) {
+        const refUserId = parseInt(refParam);
+        if (!isNaN(refUserId)) {
+          await acceptReferral(refUserId);
+        }
+      }
+    })();
   </script>
 </body>
 </html>
