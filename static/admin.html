@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tapoxovich — Админ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background: #0f0f10; color: #fff; padding: 20px; max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 28px; margin-bottom: 20px; font-weight: 800; }
+    h2 { font-size: 18px; margin: 20px 0 12px; color: #8e8e93; font-weight: 600; }
+    .card { background: #1c1c1e; border-radius: 16px; padding: 20px; margin-bottom: 16px; border: 1px solid #2c2c2e; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat { background: #1c1c1e; border-radius: 12px; padding: 16px; border: 1px solid #2c2c2e; }
+    .stat-label { font-size: 12px; color: #8e8e93; margin-bottom: 4px; }
+    .stat-value { font-size: 24px; font-weight: 800; }
+    .stat-value.tournament { color: #ff6b35; }
+    .stat-value.danger { color: #ff3b30; }
+    .btn { background: #007aff; color: white; border: none; padding: 12px 20px; border-radius: 12px; font-weight: 600; cursor: pointer; font-size: 14px; margin-right: 8px; margin-bottom: 8px; font-family: inherit; }
+    .btn:active { transform: scale(0.97); }
+    .btn.danger { background: #ff3b30; }
+    .btn.success { background: #34c759; }
+    .btn.warning { background: #ff9500; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    input, select { background: #2c2c2e; color: white; border: 1px solid #3a3a3c; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-family: inherit; width: 100%; margin-bottom: 12px; }
+    .user-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1c1c1e; border-radius: 12px; margin-bottom: 8px; border: 1px solid #2c2c2e; flex-wrap: wrap; gap: 8px; }
+    .user-info { flex: 1; min-width: 200px; }
+    .user-name { font-weight: 600; }
+    .user-stats { font-size: 12px; color: #8e8e93; margin-top: 2px; }
+    .user-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .user-actions button { padding: 6px 12px; font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 600; margin-left: 6px; }
+    .badge.banned { background: #ff3b30; }
+    .badge.suspicious { background: #ff9500; }
+    .badge.tournament { background: #ff6b35; }
+    #loginScreen, #adminScreen { display: none; }
+    #loginScreen.active, #adminScreen.active { display: block; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #34c759; color: white; padding: 12px 24px; border-radius: 12px; font-weight: 600; z-index: 100; animation: slideUp 0.3s ease; }
+    .toast.error { background: #ff3b30; }
+    @keyframes slideUp { from { transform: translate(-50%, 100px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    .tournament-status { padding: 16px; border-radius: 12px; margin-bottom: 16px; font-weight: 600; text-align: center; }
+    .tournament-status.active { background: #ff6b35; }
+    .tournament-status.inactive { background: #2c2c2e; color: #8e8e93; }
+  </style>
+</head>
+<body>
+  <div id="loginScreen" class="active">
+    <h1>🔐 Вход в админ-панель</h1>
+    <div class="card">
+      <input type="password" id="passwordInput" placeholder="Пароль администратора" />
+      <button class="btn" onclick="login()" style="width:100%">Войти</button>
+    </div>
+  </div>
+
+  <div id="adminScreen">
+    <h1>⚙️ Админ-панель Tapoxovich</h1>
+    
+    <div id="tournamentStatus" class="tournament-status inactive">Загрузка...</div>
+
+    <h2>📊 Статистика</h2>
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <h2>🏆 Управление турниром</h2>
+    <div class="card">
+      <button class="btn success" onclick="adminAction('start_tournament')">▶️ Запустить турнир (72ч)</button>
+      <button class="btn warning" onclick="adminAction('stop_tournament')">⏸ Остановить турнир</button>
+      <button class="btn danger" onclick="adminAction('reset_tournament')">🔄 Сбросить турнирные счетчики</button>
+    </div>
+
+    <h2>👥 Пользователи</h2>
+    <div class="card">
+      <button class="btn" onclick="loadUsers()">🔄 Обновить список</button>
+      <div id="usersList" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin;
+    let password = '';
+
+    async function login() {
+      password = document.getElementById('passwordInput').value;
+      if (!password) return;
+      try {
+        const res = await fetch(`${API}/api/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('loginScreen').classList.remove('active');
+          document.getElementById('adminScreen').classList.add('active');
+          loadStats();
+          loadTournamentStatus();
+          loadUsers();
+        } else {
+          showToast('Неверный пароль', true);
+        }
+      } catch (e) {
+        showToast('Ошибка сети', true);
+      }
+    }
+
+    async function adminAction(action, userId = null) {
+      try {
+        const res = await fetch(`${API}/api/admin/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, user_id: userId, password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message || 'Готово');
+          loadStats();
+          loadTournamentStatus();
+          if (action === 'reset_tournament' || action === 'start_tournament') loadUsers();
+        } else {
+          showToast(data.message || 'Ошибка', true);
+        }
+      } catch (e) {
+        showToast('Ошибка сети', true);
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch(`${API}/api/admin/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'stats', password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          const s = data.data;
+          document.getElementById('statsGrid').innerHTML = `
+            <div class="stat"><div class="stat-label">Всего игроков</div><div class="stat-value">${s.total_users}</div></div>
+            <div class="stat"><div class="stat-label">Активны за 24ч</div><div class="stat-value">${s.active_24h}</div></div>
+            <div class="stat"><div class="stat-label">Подозрительных</div><div class="stat-value danger">${s.suspicious}</div></div>
+            <div class="stat"><div class="stat-label">Забанено</div><div class="stat-value danger">${s.banned}</div></div>
+            ${s.tournament_leader ? `<div class="stat"><div class="stat-label">Лидер турнира</div><div class="stat-value tournament">@${s.tournament_leader.username}</div></div>` : ''}
+          `;
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadTournamentStatus() {
+      try {
+        const res = await fetch(`${API}/api/tournament/status`);
+        const data = await res.json();
+        const el = document.getElementById('tournamentStatus');
+        if (data.is_active) {
+          el.className = 'tournament-status active';
+          el.textContent = `🏆 ТУРНИР АКТИВЕН • Длительность: ${data.duration_hours}ч`;
+        } else {
+          el.className = 'tournament-status inactive';
+          el.textContent = '⏸ Турнир не активен';
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadUsers() {
+      try {
+        const res = await fetch(`${API}/api/admin/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'users', password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          const list = document.getElementById('usersList');
+          list.innerHTML = '';
+          data.data.forEach(u => {
+            const badges = [];
+            if (u.is_banned) badges.push('<span class="badge banned">БАН</span>');
+            if (u.is_suspicious) badges.push('<span class="badge suspicious">⚠️</span>');
+            const row = document.createElement('div');
+            row.className = 'user-row';
+            row.innerHTML = `
+              <div class="user-info">
+                <div class="user-name">@${u.username || 'Аноним'} ${badges.join('')}</div>
+                <div class="user-stats">ID: ${u.id} • Основной: ${u.balance.toLocaleString()} • Турнир: ${u.tournament_balance.toLocaleString()}</div>
+              </div>
+              <div class="user-actions">
+                ${u.is_banned 
+                  ? `<button class="btn success" onclick="adminAction('unban', ${u.id})">Разбан</button>`
+                  : `<button class="btn danger" onclick="adminAction('ban', ${u.id})">Бан</button>`}
+                <button class="btn warning" onclick="adminAction('reset_user', ${u.id})">Сброс</button>
+              </div>`;
+            list.appendChild(row);
+          });
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.createElement('div');
+      toast.className = 'toast' + (isError ? ' error' : '');
+      toast.textContent = msg;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    // Enter для логина
+    document.getElementById('passwordInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') login();
+    });
+  </script>
+</body>
+</html>
