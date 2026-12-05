@@ -22,6 +22,7 @@
       --gold: #f8f900;
       --silver: #e2e2e2;
       --bronze: #ffa25d;
+      --tournament: #ff6b35;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body { height: 100%; background-color: #f2f2f4; color: var(--tg-text); font-family: 'Inter', sans-serif; }
@@ -33,16 +34,21 @@
     .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: #a8d84a; transition: transform 0.2s ease, background-color 0.2s ease; }
     .sync-dot.syncing { background: #ffa25d; transform: scale(1.3); }
     .sync-dot.suspicious { background: #ff3b30; }
+    .tournament-badge { background: var(--tournament); color: white; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 12px; margin-left: 8px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
     .views-container { flex: 1; overflow-y: auto; padding: 12px 20px 100px; }
     .view { display: none; flex-direction: column; min-height: 100%; animation: fadeUp 0.24s ease-out; }
     .view.active { display: flex; }
     @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     .tap-view { align-items: center; padding-top: 16px; }
-    .balance-block { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .balance-block { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
     .balance-label { font-size: 13px; font-weight: 500; color: var(--tg-hint); }
     .balance-row { display: flex; align-items: center; gap: 10px; }
     .coin-badge { width: 34px; height: 34px; border-radius: 50%; background: var(--coin-yellow); border: 2px solid #111111; display: grid; place-items: center; font-size: 16px; font-weight: 800; color: #111111; }
     .balance-value { font-size: 46px; font-weight: 800; letter-spacing: -2.2px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .tournament-block { background: linear-gradient(135deg, #ff6b35, #f7931e); color: white; padding: 12px 20px; border-radius: 20px; margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; box-shadow: 0 4px 12px rgba(255,107,53,0.3); }
+    .tournament-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+    .tournament-value { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
     .tap-stage { position: relative; width: 240px; height: 240px; display: grid; place-items: center; margin: 20px 0; }
     .tap-button { width: 210px; height: 210px; border-radius: 50%; background: #111111; border: 8px solid #2b2b2e; color: #ffffff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 18px 36px rgba(0,0,0,0.14); transition: transform 0.08s ease; outline: none; }
     .tap-button:active { transform: scale(0.94); background: #1d1d1f; }
@@ -79,12 +85,17 @@
     .tab-item svg { width: 20px; height: 20px; }
     .error-msg { color: #ff3b30; font-size: 12px; margin-top: 6px; font-weight: 500; }
     .warning-banner { background: #ff3b30; color: white; padding: 10px 16px; border-radius: 16px; font-size: 13px; font-weight: 600; margin-bottom: 12px; text-align: center; }
+    .banned-banner { background: #111; color: #ff3b30; padding: 16px; border-radius: 16px; font-size: 14px; font-weight: 700; text-align: center; margin: 20px; }
   </style>
 </head>
 <body>
   <div class="app-shell">
     <header class="top-bar">
-      <div class="brand"><span class="brand-coin">T</span><span>Tapoxovich</span></div>
+      <div class="brand">
+        <span class="brand-coin">T</span>
+        <span>Tapoxovich</span>
+        <span id="tournamentBadge" class="tournament-badge" style="display:none;">🏆 ТУРНИР</span>
+      </div>
       <div class="sync-pill">
         <span class="sync-dot" id="syncDot"></span>
         <span id="syncText">Синхронизировано</span>
@@ -92,14 +103,21 @@
     </header>
     <main class="views-container">
       <section class="view tap-view active" id="view-tap">
+        <div id="bannedBanner" class="banned-banner" style="display:none;">
+          🚫 Вы забанены. Обратитесь к организатору.
+        </div>
         <div id="suspiciousBanner" class="warning-banner" style="display:none;">
-          ⚠️ Твоя активность помечена как подозрительная. Клики не начисляются.
+          ⚠️ Активность помечена как подозрительная
         </div>
         <div class="balance-block">
-          <span class="balance-label">Баланс</span>
+          <span class="balance-label">Основной баланс</span>
           <div class="balance-row">
             <div class="coin-badge">T</div>
             <div class="balance-value" id="balanceDisplay">Загрузка...</div>
+          </div>
+          <div id="tournamentBlock" class="tournament-block" style="display:none;">
+            <span class="tournament-label">🏆 Турнирный счетчик</span>
+            <span class="tournament-value" id="tournamentDisplay">0</span>
           </div>
         </div>
         <div class="tap-stage" id="tapStage">
@@ -116,7 +134,9 @@
         <div class="task-list" id="taskList"></div>
       </section>
       <section class="view" id="view-top">
-        <div class="section-head"><h1 class="section-title">Топ игроков</h1></div>
+        <div class="section-head">
+          <h1 class="section-title" id="leaderTitle">Топ игроков</h1>
+        </div>
         <div class="leader-list" id="leaderList"></div>
       </section>
     </main>
@@ -142,14 +162,18 @@
     const initData = tg.initData || "";
 
     let balance = 0;
+    let tournamentBalance = 0;
+    let tournamentActive = false;
     let dataLoaded = false;
     let isSuspicious = false;
-
-    // Буфер кликов с полной информацией
+    let isBanned = false;
     let tapBuffer = [];
-    let lastTapTime = 0;
 
     const balanceDisplay = document.getElementById('balanceDisplay');
+    const tournamentDisplay = document.getElementById('tournamentDisplay');
+    const tournamentBlock = document.getElementById('tournamentBlock');
+    const tournamentBadge = document.getElementById('tournamentBadge');
+    const leaderTitle = document.getElementById('leaderTitle');
     const pendingDisplay = document.getElementById('pendingDisplay');
     const cpsDisplay = document.getElementById('cpsDisplay');
     const tapButton = document.getElementById('tapButton');
@@ -157,13 +181,20 @@
     const syncDot = document.getElementById('syncDot');
     const syncText = document.getElementById('syncText');
     const suspiciousBanner = document.getElementById('suspiciousBanner');
+    const bannedBanner = document.getElementById('bannedBanner');
 
     function formatNumber(num) { return num.toLocaleString('en-US'); }
     function updateBalanceUI() {
       balanceDisplay.textContent = formatNumber(balance);
+      tournamentDisplay.textContent = formatNumber(tournamentBalance);
       pendingDisplay.textContent = tapBuffer.length;
+      tournamentBlock.style.display = tournamentActive ? 'flex' : 'none';
+      tournamentBadge.style.display = tournamentActive ? 'inline-block' : 'none';
+      leaderTitle.textContent = tournamentActive ? '🏆 Топ турнира' : 'Топ игроков';
       suspiciousBanner.style.display = isSuspicious ? 'block' : 'none';
+      bannedBanner.style.display = isBanned ? 'block' : 'none';
       syncDot.classList.toggle('suspicious', isSuspicious);
+      tapButton.disabled = isBanned || isSuspicious;
     }
 
     async function loadData() {
@@ -175,7 +206,10 @@
         });
         const data = await res.json();
         balance = data.balance || 0;
+        tournamentBalance = data.tournament_balance || 0;
+        tournamentActive = data.tournament_active || false;
         isSuspicious = data.is_suspicious || false;
+        isBanned = data.is_banned || false;
         dataLoaded = true;
         updateBalanceUI();
       } catch (e) {
@@ -184,28 +218,18 @@
       }
     }
 
-    // === СБОР КЛИКОВ С ДЕТАЛЯМИ ===
     tapButton.addEventListener('pointerdown', (e) => {
-      if (!dataLoaded) return;
-      if (isSuspicious) return; // Читеру не даём кликать
-
+      if (!dataLoaded || isBanned || isSuspicious) return;
       const now = Date.now();
       const rect = tapStage.getBoundingClientRect();
-      const x = (e.clientX ? e.clientX - rect.left : rect.width / 2);
-      const y = (e.clientY ? e.clientY - rect.top : rect.height / 2);
-
-      // Собираем полный слепок клика
+      const x = e.clientX ? e.clientX - rect.left : rect.width / 2;
+      const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
       tapBuffer.push({
-        time: now,
-        x: Math.round(x),
-        y: Math.round(y),
-        trusted: e.isTrusted === true
+        time: now, x: Math.round(x), y: Math.round(y), trusted: e.isTrusted === true
       });
-
-      // Визуальный +1
       balance += 1;
+      if (tournamentActive) tournamentBalance += 1;
       updateBalanceUI();
-
       const plus = document.createElement('span');
       plus.className = 'float-plus';
       plus.textContent = '+1';
@@ -213,23 +237,15 @@
       plus.style.top = `${y - 16}px`;
       tapStage.appendChild(plus);
       setTimeout(() => plus.remove(), 700);
-
-      // Считаем CPS (кликов в секунду) за последние 2 секунды
       const recent = tapBuffer.filter(t => now - t.time < 2000);
-      const cps = (recent.length / 2).toFixed(1);
-      cpsDisplay.textContent = `${cps} / сек`;
-
-      lastTapTime = now;
+      cpsDisplay.textContent = `${(recent.length / 2).toFixed(1)} / сек`;
     });
 
-    // === ОТПРАВКА ПАКЕТА РАЗ В 1.5 СЕК ===
     setInterval(async () => {
       if (tapBuffer.length === 0 || !dataLoaded) return;
-
-      const batch = tapBuffer.splice(0, 30); // Макс 30 кликов за раз
+      const batch = tapBuffer.splice(0, 30);
       syncDot.classList.add('syncing');
       syncText.textContent = `Отправка +${batch.length}...`;
-
       try {
         const res = await fetch('/api/tap', {
           method: 'POST',
@@ -237,16 +253,22 @@
           body: JSON.stringify({ taps: batch, init_data: initData })
         });
         const data = await res.json();
-        balance = data.balance;
-        isSuspicious = data.suspicious || false;
-        updateBalanceUI();
-        if (isSuspicious) {
+        if (data.banned) {
+          isBanned = true;
           tapBuffer = [];
-          tg.showPopup({ title: '⚠️ Внимание', message: 'Твоя активность помечена как подозрительная. Обратись к организатору.' });
+        } else {
+          balance = data.balance;
+          tournamentBalance = data.tournament_balance || 0;
+          tournamentActive = data.tournament_active || false;
+          isSuspicious = data.suspicious || false;
+          if (isSuspicious) {
+            tapBuffer = [];
+            tg.showPopup({ title: '⚠️ Внимание', message: 'Активность подозрительна' });
+          }
         }
+        updateBalanceUI();
       } catch (e) {
         console.error(e);
-        // Вернуть клики обратно, если сеть упала
         tapBuffer = batch.concat(tapBuffer);
       } finally {
         syncDot.classList.remove('syncing');
@@ -264,33 +286,20 @@
           const card = document.createElement('div');
           card.className = 'task-card';
           card.style.flexWrap = 'wrap';
-          let btnHtml = '';
-          if (task.done) {
-            btnHtml = `<button class="task-btn done" disabled>Выполнено</button>`;
-          } else {
-            btnHtml = `
-              <button class="task-btn" data-action="open">Подписаться</button>
-              <button class="task-btn check" data-action="check" data-id="${task.id}" style="margin-top:8px">Проверить</button>
-            `;
-          }
+          let btnHtml = task.done 
+            ? `<button class="task-btn done" disabled>Выполнено</button>`
+            : `<button class="task-btn" data-action="open">Подписаться</button>
+               <button class="task-btn check" data-action="check" data-id="${task.id}" style="margin-top:8px">Проверить</button>`;
           card.innerHTML = `
             <div class="task-left">
-              <div class="task-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="8.5" cy="7" r="4"></circle>
-                </svg>
-              </div>
+              <div class="task-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle></svg></div>
               <div class="task-info">
                 <span class="task-title">${task.title}</span>
                 <span class="task-reward">+${formatNumber(task.reward)} T</span>
                 <span class="error-msg" style="display:none"></span>
               </div>
             </div>
-            <div style="display:flex; flex-direction:column; align-items:flex-end;">
-              ${btnHtml}
-            </div>
-          `;
+            <div style="display:flex; flex-direction:column; align-items:flex-end;">${btnHtml}</div>`;
           taskList.appendChild(card);
         });
         taskList.querySelectorAll('[data-action="open"]').forEach(btn => {
@@ -317,13 +326,13 @@
                 btn.disabled = false;
               } else {
                 balance = data.balance;
+                if (tournamentActive) tournamentBalance += data.reward;
                 updateBalanceUI();
                 tg.showPopup({ title: 'Успех!', message: `+${data.reward} T` });
                 loadTasks();
               }
             } catch (e) {
               errorMsg.textContent = 'Ошибка сети';
-              errorMsg.style.display = 'block';
               btn.textContent = 'Проверить';
               btn.disabled = false;
             }
@@ -337,9 +346,15 @@
     async function loadLeaderboard() {
       try {
         const res = await fetch('/api/leaderboard');
-        const leaders = await res.json();
+        const data = await res.json();
+        const leaders = data.data || [];
+        const isTournament = data.tournament;
         const leaderList = document.getElementById('leaderList');
         leaderList.innerHTML = '';
+        if (leaders.length === 0) {
+          leaderList.innerHTML = '<p style="text-align:center; color:var(--tg-hint); padding:20px;">Пока пусто</p>';
+          return;
+        }
         leaders.filter(u => u.id !== 12345).forEach((user, idx) => {
           const rank = idx + 1;
           const row = document.createElement('div');
@@ -351,8 +366,7 @@
               <div class="rank-badge ${rankClass}">${rank}</div>
               <span class="leader-name">@${user.username || 'Аноним'}${flag}</span>
             </div>
-            <span class="leader-score">${formatNumber(user.balance)}</span>
-          `;
+            <span class="leader-score">${formatNumber(user.balance)}</span>`;
           leaderList.appendChild(row);
         });
       } catch (e) {
