@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="ru">
-
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -24,479 +23,72 @@
       --silver: #e2e2e2;
       --bronze: #ffa25d;
     }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
-    html,
-    body {
-      height: 100%;
-      background-color: #f2f2f4;
-      color: var(--tg-text);
-      font-family: 'Inter', sans-serif;
-    }
-
-    .app-shell {
-      max-width: 430px;
-      height: 100dvh;
-      margin: 0 auto;
-      background-color: var(--tg-bg);
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .top-bar {
-      padding: 16px 20px 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 18px;
-      font-weight: 800;
-    }
-
-    .brand-coin {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: var(--tg-text);
-      color: var(--tg-bg);
-      display: grid;
-      place-items: center;
-      font-size: 13px;
-      font-weight: 800;
-    }
-
-    .sync-pill {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--tg-hint);
-      background: var(--tg-secondary-bg);
-      border: 1px solid var(--border);
-      padding: 6px 12px;
-      border-radius: 20px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .sync-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #a8d84a;
-      transition: transform 0.2s ease, background-color 0.2s ease;
-    }
-
-    .sync-dot.syncing {
-      background: #ffa25d;
-      transform: scale(1.3);
-    }
-
-    .views-container {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px 20px 100px;
-    }
-
-    .view {
-      display: none;
-      flex-direction: column;
-      min-height: 100%;
-      animation: fadeUp 0.24s ease-out;
-    }
-
-    .view.active {
-      display: flex;
-    }
-
-    @keyframes fadeUp {
-      from {
-        opacity: 0;
-        transform: translateY(8px);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    .tap-view {
-      align-items: center;
-      padding-top: 16px;
-    }
-
-    .balance-block {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .balance-label {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--tg-hint);
-    }
-
-    .balance-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .coin-badge {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      background: var(--coin-yellow);
-      border: 2px solid #111111;
-      display: grid;
-      place-items: center;
-      font-size: 16px;
-      font-weight: 800;
-      color: #111111;
-    }
-
-    .balance-value {
-      font-size: 46px;
-      font-weight: 800;
-      letter-spacing: -2.2px;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .tap-power-display {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--tg-hint);
-      margin-top: 4px;
-    }
-
-    .tap-stage {
-      position: relative;
-      width: 240px;
-      height: 240px;
-      display: grid;
-      place-items: center;
-      margin: 20px 0;
-    }
-
-    .tap-button {
-      width: 210px;
-      height: 210px;
-      border-radius: 50%;
-      background: #111111;
-      border: 8px solid #2b2b2e;
-      color: #ffffff;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.14);
-      transition: transform 0.08s ease;
-      outline: none;
-    }
-
-    .tap-button:active {
-      transform: scale(0.94);
-      background: #1d1d1f;
-    }
-
-    .tap-emblem {
-      font-size: 76px;
-      font-weight: 800;
-      pointer-events: none;
-    }
-
-    .sticker-tag {
-      position: absolute;
-      top: 4px;
-      right: -4px;
-      background: var(--lime);
-      color: #111111;
-      font-size: 13px;
-      font-weight: 800;
-      padding: 6px 12px;
-      transform: rotate(10deg);
-      pointer-events: none;
-    }
-
-    .float-plus {
-      position: absolute;
-      font-size: 28px;
-      font-weight: 800;
-      color: #f8f900;
-      text-shadow: 0 2px 4px rgba(0,0,0,0.3), 0 0 8px rgba(248,249,0,0.6);
-      pointer-events: none;
-      animation: floatUp 0.7s ease-out forwards;
-      z-index: 10;
-    }
-
-    @keyframes floatUp {
-      0% {
-        opacity: 1;
-        transform: translate(-50%, 0) scale(0.9);
-      }
-
-      100% {
-        opacity: 0;
-        transform: translate(-50%, -86px) scale(1.15);
-      }
-    }
-
-    .tap-footer {
-      width: 100%;
-      background: var(--tg-secondary-bg);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 14px 18px;
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .tap-stat {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .tap-stat-label {
-      font-size: 12px;
-      color: var(--tg-hint);
-    }
-
-    .tap-stat-val {
-      font-size: 16px;
-      font-weight: 800;
-    }
-
-    .section-head {
-      margin-bottom: 18px;
-    }
-
-    .section-title {
-      font-size: 28px;
-      font-weight: 800;
-      letter-spacing: -1.4px;
-    }
-
-    .task-list,
-    .leader-list,
-    .upgrade-list {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .task-card,
-    .leader-row,
-    .upgrade-card {
-      background: var(--tg-secondary-bg);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .upgrade-card.owned {
-      background: var(--lime-soft);
-      border-color: var(--lime);
-    }
-
-    .upgrade-card.locked {
-      opacity: 0.6;
-    }
-
-    .task-left,
-    .leader-left,
-    .upgrade-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-    }
-
-    .task-icon,
-    .upgrade-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 14px;
-      background: var(--tg-bg);
-      border: 1px solid var(--border);
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .task-info,
-    .upgrade-info {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      min-width: 0;
-    }
-
-    .task-title,
-    .leader-name,
-    .upgrade-title {
-      font-size: 15px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .task-reward,
-    .upgrade-cost {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--tg-hint);
-    }
-
-    .task-btn,
-    .upgrade-btn {
-      height: 36px;
-      padding: 0 16px;
-      border-radius: 20px;
-      border: none;
-      background: #111111;
-      color: #ffffff;
-      font-weight: 600;
-      cursor: pointer;
-      flex-shrink: 0;
-      font-size: 13px;
-    }
-
-    .task-btn:active,
-    .upgrade-btn:active {
-      transform: scale(0.95);
-    }
-
-    .task-btn.done,
-    .upgrade-btn.owned {
-      background: var(--lime-soft);
-      color: #111111;
-      cursor: default;
-    }
-
-    .task-btn.check,
-    .upgrade-btn.buy {
-      background: #3390ec;
-      color: #ffffff;
-    }
-
-    .rank-badge {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      background: var(--tg-secondary-bg);
-      font-size: 13px;
-      font-weight: 800;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .rank-1 {
-      background: var(--gold);
-      color: #111111;
-    }
-
-    .rank-2 {
-      background: var(--silver);
-      color: #111111;
-    }
-
-    .rank-3 {
-      background: var(--bronze);
-      color: #111111;
-    }
-
-    .leader-score {
-      font-size: 15px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      flex-shrink: 0;
-    }
-
-    .tab-bar {
-      position: absolute;
-      bottom: 16px;
-      left: 20px;
-      right: 20px;
-      height: 64px;
-      background: var(--tg-bg);
-      border: 1px solid var(--border-strong);
-      border-radius: 32px;
-      padding: 6px;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
-      z-index: 20;
-    }
-
-    .tab-item {
-      border: none;
-      background: transparent;
-      border-radius: 26px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      color: var(--tg-hint);
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .tab-item.active {
-      background: #111111;
-      color: #ffffff;
-    }
-
-    .tab-item svg {
-      width: 20px;
-      height: 20px;
-    }
-
-    .error-msg {
-      color: #ff3b30;
-      font-size: 12px;
-      margin-top: 6px;
-      font-weight: 500;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { height: 100%; background-color: #f2f2f4; color: var(--tg-text); font-family: 'Inter', sans-serif; }
+    .app-shell { max-width: 430px; height: 100dvh; margin: 0 auto; background-color: var(--tg-bg); display: flex; flex-direction: column; position: relative; overflow: hidden; }
+    .top-bar { padding: 16px 20px 8px; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; }
+    .brand-coin { width: 24px; height: 24px; border-radius: 50%; background: var(--tg-text); color: var(--tg-bg); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+    .sync-pill { font-size: 12px; font-weight: 500; color: var(--tg-hint); background: var(--tg-secondary-bg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 20px; display: flex; align-items: center; gap: 6px; }
+    .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: #a8d84a; transition: transform 0.2s ease, background-color 0.2s ease; }
+    .sync-dot.syncing { background: #ffa25d; transform: scale(1.3); }
+    .views-container { flex: 1; overflow-y: auto; padding: 12px 20px 100px; }
+    .view { display: none; flex-direction: column; min-height: 100%; animation: fadeUp 0.24s ease-out; }
+    .view.active { display: flex; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .tap-view { align-items: center; padding-top: 16px; }
+    .balance-block { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .balance-label { font-size: 13px; font-weight: 500; color: var(--tg-hint); }
+    .balance-row { display: flex; align-items: center; gap: 10px; }
+    .coin-badge { width: 34px; height: 34px; border-radius: 50%; background: var(--coin-yellow); border: 2px solid #111111; display: grid; place-items: center; font-size: 16px; font-weight: 800; color: #111111; }
+    .balance-value { font-size: 46px; font-weight: 800; letter-spacing: -2.2px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .tap-power-display { font-size: 14px; font-weight: 600; color: var(--tg-hint); margin-top: 4px; }
+    .tap-stage { position: relative; width: 240px; height: 240px; display: grid; place-items: center; margin: 20px 0; }
+    .tap-button { width: 210px; height: 210px; border-radius: 50%; background: #111111; border: 8px solid #2b2b2e; color: #ffffff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 18px 36px rgba(0,0,0,0.14); transition: transform 0.08s ease; outline: none; }
+    .tap-button:active { transform: scale(0.94); background: #1d1d1f; }
+    .tap-emblem { font-size: 76px; font-weight: 800; pointer-events: none; }
+    .sticker-tag { position: absolute; top: 4px; right: -4px; background: var(--lime); color: #111111; font-size: 13px; font-weight: 800; padding: 6px 12px; transform: rotate(10deg); pointer-events: none; }
+    .float-plus { position: absolute; font-size: 28px; font-weight: 800; color: #f8f900; text-shadow: 0 2px 4px rgba(0,0,0,0.5), 0 0 10px rgba(248,249,0,0.8); pointer-events: none; animation: floatUp 0.7s ease-out forwards; z-index: 10; }
+    @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); } 100% { opacity: 0; transform: translate(-50%, -86px) scale(1.15); } }
+    .tap-footer { width: 100%; background: var(--tg-secondary-bg); border: 1px solid var(--border); border-radius: 24px; padding: 14px 18px; display: flex; justify-content: space-between; }
+    .tap-stat { display: flex; flex-direction: column; gap: 2px; }
+    .tap-stat-label { font-size: 12px; color: var(--tg-hint); }
+    .tap-stat-val { font-size: 16px; font-weight: 800; }
+    .section-head { margin-bottom: 18px; }
+    .section-title { font-size: 28px; font-weight: 800; letter-spacing: -1.4px; }
+    .task-list, .leader-list, .upgrade-list { display: flex; flex-direction: column; gap: 12px; }
+    .task-card, .leader-row, .upgrade-card { background: var(--tg-secondary-bg); border: 1px solid var(--border); border-radius: 24px; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .upgrade-card.owned { background: var(--lime-soft); border-color: var(--lime); }
+    .upgrade-card.locked { opacity: 0.6; }
+    .task-left, .leader-left, .upgrade-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .task-icon, .upgrade-icon { width: 44px; height: 44px; border-radius: 14px; background: var(--tg-bg); border: 1px solid var(--border); display: grid; place-items: center; flex-shrink: 0; }
+    .task-info, .upgrade-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .task-title, .leader-name, .upgrade-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .task-reward, .upgrade-cost { font-size: 13px; font-weight: 600; color: var(--tg-hint); }
+    .task-btn, .upgrade-btn { height: 36px; padding: 0 16px; border-radius: 20px; border: none; background: #111111; color: #ffffff; font-weight: 600; cursor: pointer; flex-shrink: 0; font-size: 13px; }
+    .task-btn:active, .upgrade-btn:active { transform: scale(0.95); }
+    .task-btn.done, .upgrade-btn.owned { background: var(--lime-soft); color: #111111; cursor: default; }
+    .task-btn.check, .upgrade-btn.buy { background: #3390ec; color: #ffffff; }
+    .rank-badge { width: 30px; height: 30px; border-radius: 50%; background: var(--tg-secondary-bg); font-size: 13px; font-weight: 800; display: grid; place-items: center; flex-shrink: 0; }
+    .rank-1 { background: var(--gold); color: #111111; }
+    .rank-2 { background: var(--silver); color: #111111; }
+    .rank-3 { background: var(--bronze); color: #111111; }
+    .leader-score { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .tab-bar { position: absolute; bottom: 16px; left: 20px; right: 20px; height: 64px; background: var(--tg-bg); border: 1px solid var(--border-strong); border-radius: 32px; padding: 6px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; box-shadow: 0 10px 28px rgba(0,0,0,0.08); z-index: 20; }
+    .tab-item { border: none; background: transparent; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tg-hint); font-size: 11px; font-weight: 600; cursor: pointer; }
+    .tab-item.active { background: #111111; color: #ffffff; }
+    .tab-item svg { width: 20px; height: 20px; }
+    .error-msg { color: #ff3b30; font-size: 12px; margin-top: 6px; font-weight: 500; }
   </style>
 </head>
-
 <body>
   <div class="app-shell">
     <header class="top-bar">
       <div class="brand"><span class="brand-coin">T</span><span>Tapoxovich</span></div>
       <div class="sync-pill">
-  <span id="userDisplay" style="font-weight: 600; margin-right: 8px;">Загрузка...</span>
-  <span class="sync-dot" id="syncDot"></span>
-  <span id="syncText">Синхронизировано</span>
-</div>
-<div id="debugInfo" style="position:fixed; bottom:80px; left:10px; right:10px; background:rgba(0,0,0,0.8); color:#0f0; padding:8px; font-size:11px; border-radius:8px; display:none;"></div>
+        <span class="sync-dot" id="syncDot"></span>
+        <span id="syncText">Синхронизировано</span>
+      </div>
     </header>
     <main class="views-container">
       <section class="view tap-view active" id="view-tap">
@@ -509,62 +101,42 @@
           <div class="tap-power-display" id="tapPowerDisplay">+1 за тап</div>
         </div>
         <div class="tap-stage" id="tapStage">
-          <div class="sticker-tag">+1 за тап ↗</div>
+          <div class="sticker-tag" id="stickerTag">+1 за тап ↗</div>
           <button class="tap-button" id="tapButton"><span class="tap-emblem">T</span></button>
         </div>
         <div class="tap-footer">
-          <div class="tap-stat"><span class="tap-stat-label">В очереди</span><span class="tap-stat-val"
-              id="pendingDisplay">0</span></div>
-          <div class="tap-stat" style="text-align: right;"><span class="tap-stat-label">Лимит</span><span
-              class="tap-stat-val">15 / 1.5с</span></div>
+          <div class="tap-stat"><span class="tap-stat-label">В очереди</span><span class="tap-stat-val" id="pendingDisplay">0</span></div>
+          <div class="tap-stat" style="text-align: right;"><span class="tap-stat-label">Лимит</span><span class="tap-stat-val">15 / 1.5с</span></div>
         </div>
       </section>
       <section class="view" id="view-tasks">
-        <div class="section-head">
-          <h1 class="section-title">Задания</h1>
-        </div>
+        <div class="section-head"><h1 class="section-title">Задания</h1></div>
         <div class="task-list" id="taskList"></div>
       </section>
       <section class="view" id="view-upgrades">
-        <div class="section-head">
-          <h1 class="section-title">Улучшения</h1>
-        </div>
+        <div class="section-head"><h1 class="section-title">Улучшения</h1></div>
         <div class="upgrade-list" id="upgradeList"></div>
       </section>
       <section class="view" id="view-top">
-        <div class="section-head">
-          <h1 class="section-title">Топ игроков</h1>
-        </div>
+        <div class="section-head"><h1 class="section-title">Топ игроков</h1></div>
         <div class="leader-list" id="leaderList"></div>
       </section>
     </main>
     <nav class="tab-bar">
       <button class="tab-item active" data-tab="tap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-          <circle cx="12" cy="12" r="9"></circle>
-          <path d="M12 8v8M9 8h6"></path>
-        </svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v8M9 8h6"></path></svg>
         <span>Тапалка</span>
       </button>
       <button class="tab-item" data-tab="tasks">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-          <rect x="4" y="4" width="16" height="16" rx="3"></rect>
-          <polyline points="9 12 11 14 15 10"></polyline>
-        </svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="4" y="4" width="16" height="16" rx="3"></rect><polyline points="9 12 11 14 15 10"></polyline></svg>
         <span>Задания</span>
       </button>
       <button class="tab-item" data-tab="upgrades">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-          <path d="M2 17l10 5 10-5"></path>
-          <path d="M2 12l10 5 10-5"></path>
-        </svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>
         <span>Улучшения</span>
       </button>
       <button class="tab-item" data-tab="top">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-          <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"></path>
-        </svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"></path></svg>
         <span>Топ</span>
       </button>
     </nav>
@@ -596,49 +168,36 @@
     const tapStage = document.getElementById('tapStage');
     const syncDot = document.getElementById('syncDot');
     const syncText = document.getElementById('syncText');
-    const userDisplay = document.getElementById('userDisplay');
     const tapPowerDisplay = document.getElementById('tapPowerDisplay');
+    const stickerTag = document.getElementById('stickerTag');
 
     function formatNumber(num) { return num.toLocaleString('en-US'); }
     function updateBalanceUI() {
       balanceDisplay.textContent = formatNumber(balance);
       pendingDisplay.textContent = pendingTaps;
       tapPowerDisplay.textContent = `+${tapPower} за тап`;
+      stickerTag.textContent = `+${tapPower} за тап ↗`;
     }
 
-   async function loadData() {
-  const debugEl = document.getElementById('debugInfo');
-  if (debugEl) debugEl.style.display = 'block';
-  
-  try {
-    const res = await fetch('/api/me', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ init_data: initData })
-    });
-    const data = await res.json();
-    
-    // Показываем отладку на экране
-    if (debugEl) {
-      debugEl.textContent = `Ответ сервера: ${JSON.stringify(data).substring(0, 100)}`;
+    async function loadData() {
+      try {
+        const res = await fetch('/api/me', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ init_data: initData })
+        });
+        const data = await res.json();
+        balance = data.balance || 0;
+        tapPower = data.tap_power || 1;
+        upgradeLevel = data.upgrade_level || 1;
+        dataLoaded = true;
+        updateBalanceUI();
+      } catch (e) { 
+        console.error("Ошибка:", e);
+        balanceDisplay.textContent = 'Ошибка';
+      }
     }
-    
-    balance = data.balance || 0;
-    tapPower = data.tap_power || 1;
-    upgradeLevel = data.upgrade_level || 1;
-    
-    if (userDisplay && data.username) {
-      userDisplay.textContent = data.username;
-    }
-    
-    dataLoaded = true;
-    updateBalanceUI();
-  } catch (e) { 
-    console.error("Ошибка:", e);
-    balanceDisplay.textContent = 'Ошибка';
-    if (debugEl) debugEl.textContent = `Ошибка: ${e.message}`;
-  }
-}
+
     tapButton.addEventListener('pointerdown', (e) => {
       if (!dataLoaded) return;
       balance += tapPower;
@@ -848,7 +407,7 @@
           row.innerHTML = `
             <div class="leader-left">
               <div class="rank-badge ${rankClass}">${rank}</div>
-              <span class="leader-name">${user.username || 'Аноним'}</span>
+              <span class="leader-name">@${user.username || 'Аноним'}</span>
             </div>
             <span class="leader-score">${formatNumber(user.balance)}</span>
           `;
@@ -875,5 +434,4 @@
     loadData();
   </script>
 </body>
-
 </html>
