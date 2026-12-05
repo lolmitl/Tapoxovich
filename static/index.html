@@ -475,7 +475,7 @@
           <span class="balance-label">Баланс</span>
           <div class="balance-row">
             <div class="coin-badge">T</div>
-            <div class="balance-value" id="balanceDisplay">0</div>
+            <div class="balance-value" id="balanceDisplay">Загрузка...</div>
           </div>
         </div>
         <div class="tap-stage" id="tapStage">
@@ -533,6 +533,7 @@
 
     let balance = 0;
     let pendingTaps = 0;
+    let dataLoaded = false;
 
     const balanceDisplay = document.getElementById('balanceDisplay');
     const pendingDisplay = document.getElementById('pendingDisplay');
@@ -557,15 +558,19 @@
         });
         const data = await res.json();
         balance = data.balance || 0;
-        // Показываем username в шапке
         if (userDisplay) {
           userDisplay.textContent = data.username || 'Аноним';
         }
+        dataLoaded = true;
         updateBalanceUI();
-      } catch (e) { console.error("Ошибка:", e); }
+      } catch (e) { 
+        console.error("Ошибка:", e);
+        balanceDisplay.textContent = 'Ошибка';
+      }
     }
 
     tapButton.addEventListener('pointerdown', (e) => {
+      if (!dataLoaded) return; // Блокируем тапы пока данные не загружены
       balance += 1;
       pendingTaps += 1;
       updateBalanceUI();
@@ -582,7 +587,7 @@
     });
 
     setInterval(async () => {
-      if (pendingTaps === 0) return;
+      if (pendingTaps === 0 || !dataLoaded) return;
       const batch = Math.min(pendingTaps, 15);
       syncDot.classList.add('syncing');
       syncText.textContent = `Отправка +${batch}...`;
@@ -696,7 +701,6 @@
         const leaders = await res.json();
         const leaderList = document.getElementById('leaderList');
         leaderList.innerHTML = '';
-        // Фильтруем TestUser (id=12345)
         leaders.filter(u => u.id !== 12345).forEach((user, idx) => {
           const rank = idx + 1;
           const row = document.createElement('div');
