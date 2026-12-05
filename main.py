@@ -24,10 +24,12 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 admin_sessions = {}
 
-MAX_TAPS_PER_SECOND = 25
-MIN_TIME_SPREAD_MS = 5
-MIN_COORD_SPREAD_PX = 15
+# === МЯГКИЕ НАСТРОЙКИ АНТИЧИТА ===
+MAX_TAPS_PER_SECOND = 40       # человек физически не может больше
+MIN_TIME_SPREAD_MS = 1         # почти всегда проходит
+MIN_COORD_SPREAD_PX = 3        # минимальный разброс (палец дрожит)
 MAX_BATCH_SIZE = 30
+SUSPICIOUS_THRESHOLD = 10      # бан только после 10 подозрительных пакетов
 
 def validate_telegram_init(init_data: str) -> dict:
     if not init_data:
@@ -53,11 +55,17 @@ def check_subscription(user_id: int) -> bool:
         return False
 
 def analyze_taps(taps: List[dict]) -> bool:
-    if len(taps) < 3:
+    """Возвращает True только если ОЧЕНЬ подозрительно."""
+    if len(taps) < 5:  # Нужно минимум 5 кликов для анализа
         return False
+    
+    # 1. Проверка isTrusted — только если больше 50% кликов не от человека
     untrusted = sum(1 for t in taps if not t.get("trusted", True))
-    if untrusted > len(taps) * 0.3:
+    if untrusted > len(taps) * 0.5:
+        print(f"Античит: {untrusted}/{len(taps)} кликов не доверенные")
         return True
+    
+    # 2. Проверка координат — только если ВСЕ клики в одной точке (±2px)
     xs = [t.get("x", 0) for t in taps]
     ys = [t.get("y", 0) for t in taps]
     try:
@@ -65,23 +73,33 @@ def analyze_taps(taps: List[dict]) -> bool:
         y_spread = statistics.pstdev(ys) if len(ys) > 1 else 0
     except Exception:
         x_spread, y_spread = 100, 100
-    if x_spread < MIN_COORD_SPREAD_PX and y_spread < MIN_COORD_SPREAD_PX:
+    
+    # Бан только если разброс меньше 2px по обеим осям (абсолютно точный автокликер)
+    if x_spread < 2 and y_spread < 2:
+        print(f"Античит: координаты слишком точные x={x_spread:.1f}, y={y_spread:.1f}")
         return True
+    
+    # 3. Проверка интервалов — только если std < 0.5мс (идеальный робот)
     times = sorted([t.get("time", 0) for t in taps])
     intervals = [times[i+1] - times[i] for i in range(len(times)-1) if times[i+1] > times[i]]
-    if len(intervals) >= 3:
+    if len(intervals) >= 5:
         try:
             interval_spread = statistics.pstdev(intervals)
-            if interval_spread < MIN_TIME_SPREAD_MS:
+            if interval_spread < 0.5:
+                print(f"Античит: интервалы слишком ровные std={interval_spread:.2f}мс")
                 return True
         except Exception:
             pass
+    
+    # 4. Проверка скорости — только если > 40 кликов/сек (физически невозможно)
     if len(times) >= 2:
         duration_sec = (times[-1] - times[0]) / 1000.0
-        if duration_sec > 0:
+        if duration_sec > 0.1:  # Игнорируем очень короткие пакеты
             cps = len(taps) / duration_sec
             if cps > MAX_TAPS_PER_SECOND:
+                print(f"Античит: скорость {cps:.1f} кликов/сек")
                 return True
+    
     return False
 
 class TapRequest(BaseModel):
@@ -166,12 +184,30 @@ def tap(req: TapRequest):
         return {"balance": user_data["balance"], "suspicious": False}
     
     suspicious = analyze_taps(taps)
+    
+    user_data = get_user(user_id)
+    current_suspicious_count = user_data.get('suspicious_count', 0) if user_data else 0
+    
     if suspicious:
-        mark_suspicious(user_id)
-        user_data = get_user(user_id)
-        return {"balance": user_data["balance"], "suspicious": True}
+        # Увеличиваем счетчик, но не баним сразу
+        new_count = current_suspicious_count + 1
+        from database import supabase
+        supabase.table('users').update({'suspicious_count': new_count}).eq('id', user_id).execute()
+        print(f"Пользователь {user_id}: подозрительный пакет #{new_count}")
+        
+        # Бан только после SUSPICIOUS_THRESHOLD пакетов
+        if new_count >= SUSPICIOUS_THRESHOLD:
+            supabase.table('users').update({'is_suspicious': True}).eq('id', user_id).execute()
+            print(f"Пользователь {user_id} ПОМЕЧЕН как подозрительный (после {new_count} пакетов)")
+            return {"balance": user_data["balance"], "suspicious": True}
+        
+        # Просто предупреждаем, но клики засчитываем
+        return {"balance": user_data["balance"], "suspicious": False, "warning": f"Подозрительная активность ({new_count}/{SUSPICIOUS_THRESHOLD})"}
     else:
-        reset_suspicious(user_id)
+        # Нормальные клики — сбрасываем счетчик
+        if current_suspicious_count > 0:
+            from database import supabase
+            supabase.table('users').update({'suspicious_count': 0}).eq('id', user_id).execute()
     
     tournament_active = is_tournament_active()
     add_balance(user_id, len(taps), tournament_amount=len(taps) if tournament_active else 0)
