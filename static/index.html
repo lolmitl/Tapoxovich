@@ -32,6 +32,7 @@
     .sync-pill { font-size: 12px; font-weight: 500; color: var(--tg-hint); background: var(--tg-secondary-bg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 20px; display: flex; align-items: center; gap: 6px; }
     .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: #a8d84a; transition: transform 0.2s ease, background-color 0.2s ease; }
     .sync-dot.syncing { background: #ffa25d; transform: scale(1.3); }
+    .sync-dot.suspicious { background: #ff3b30; }
     .views-container { flex: 1; overflow-y: auto; padding: 12px 20px 100px; }
     .view { display: none; flex-direction: column; min-height: 100%; animation: fadeUp 0.24s ease-out; }
     .view.active { display: flex; }
@@ -71,11 +72,13 @@
     .rank-2 { background: var(--silver); color: #111111; }
     .rank-3 { background: var(--bronze); color: #111111; }
     .leader-score { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .suspicious-flag { color: #ff3b30; margin-left: 6px; }
     .tab-bar { position: absolute; bottom: 16px; left: 20px; right: 20px; height: 64px; background: var(--tg-bg); border: 1px solid var(--border-strong); border-radius: 32px; padding: 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; box-shadow: 0 10px 28px rgba(0,0,0,0.08); z-index: 20; }
     .tab-item { border: none; background: transparent; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tg-hint); font-size: 11px; font-weight: 600; cursor: pointer; }
     .tab-item.active { background: #111111; color: #ffffff; }
     .tab-item svg { width: 20px; height: 20px; }
     .error-msg { color: #ff3b30; font-size: 12px; margin-top: 6px; font-weight: 500; }
+    .warning-banner { background: #ff3b30; color: white; padding: 10px 16px; border-radius: 16px; font-size: 13px; font-weight: 600; margin-bottom: 12px; text-align: center; }
   </style>
 </head>
 <body>
@@ -89,6 +92,9 @@
     </header>
     <main class="views-container">
       <section class="view tap-view active" id="view-tap">
+        <div id="suspiciousBanner" class="warning-banner" style="display:none;">
+          ⚠️ Твоя активность помечена как подозрительная. Клики не начисляются.
+        </div>
         <div class="balance-block">
           <span class="balance-label">Баланс</span>
           <div class="balance-row">
@@ -102,7 +108,7 @@
         </div>
         <div class="tap-footer">
           <div class="tap-stat"><span class="tap-stat-label">В очереди</span><span class="tap-stat-val" id="pendingDisplay">0</span></div>
-          <div class="tap-stat" style="text-align: right;"><span class="tap-stat-label">Лимит</span><span class="tap-stat-val">15 / 1.5с</span></div>
+          <div class="tap-stat" style="text-align: right;"><span class="tap-stat-label">Скорость</span><span class="tap-stat-val" id="cpsDisplay">0 / сек</span></div>
         </div>
       </section>
       <section class="view" id="view-tasks">
@@ -136,20 +142,28 @@
     const initData = tg.initData || "";
 
     let balance = 0;
-    let pendingTaps = 0;
     let dataLoaded = false;
+    let isSuspicious = false;
+
+    // Буфер кликов с полной информацией
+    let tapBuffer = [];
+    let lastTapTime = 0;
 
     const balanceDisplay = document.getElementById('balanceDisplay');
     const pendingDisplay = document.getElementById('pendingDisplay');
+    const cpsDisplay = document.getElementById('cpsDisplay');
     const tapButton = document.getElementById('tapButton');
     const tapStage = document.getElementById('tapStage');
     const syncDot = document.getElementById('syncDot');
     const syncText = document.getElementById('syncText');
+    const suspiciousBanner = document.getElementById('suspiciousBanner');
 
     function formatNumber(num) { return num.toLocaleString('en-US'); }
     function updateBalanceUI() {
       balanceDisplay.textContent = formatNumber(balance);
-      pendingDisplay.textContent = pendingTaps;
+      pendingDisplay.textContent = tapBuffer.length;
+      suspiciousBanner.style.display = isSuspicious ? 'block' : 'none';
+      syncDot.classList.toggle('suspicious', isSuspicious);
     }
 
     async function loadData() {
@@ -161,22 +175,37 @@
         });
         const data = await res.json();
         balance = data.balance || 0;
+        isSuspicious = data.is_suspicious || false;
         dataLoaded = true;
         updateBalanceUI();
-      } catch (e) { 
+      } catch (e) {
         console.error("Ошибка:", e);
         balanceDisplay.textContent = 'Ошибка';
       }
     }
 
+    // === СБОР КЛИКОВ С ДЕТАЛЯМИ ===
     tapButton.addEventListener('pointerdown', (e) => {
       if (!dataLoaded) return;
-      balance += 1;
-      pendingTaps += 1;
-      updateBalanceUI();
+      if (isSuspicious) return; // Читеру не даём кликать
+
+      const now = Date.now();
       const rect = tapStage.getBoundingClientRect();
-      const x = e.clientX ? e.clientX - rect.left : rect.width / 2;
-      const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
+      const x = (e.clientX ? e.clientX - rect.left : rect.width / 2);
+      const y = (e.clientY ? e.clientY - rect.top : rect.height / 2);
+
+      // Собираем полный слепок клика
+      tapBuffer.push({
+        time: now,
+        x: Math.round(x),
+        y: Math.round(y),
+        trusted: e.isTrusted === true
+      });
+
+      // Визуальный +1
+      balance += 1;
+      updateBalanceUI();
+
       const plus = document.createElement('span');
       plus.className = 'float-plus';
       plus.textContent = '+1';
@@ -184,25 +213,42 @@
       plus.style.top = `${y - 16}px`;
       tapStage.appendChild(plus);
       setTimeout(() => plus.remove(), 700);
+
+      // Считаем CPS (кликов в секунду) за последние 2 секунды
+      const recent = tapBuffer.filter(t => now - t.time < 2000);
+      const cps = (recent.length / 2).toFixed(1);
+      cpsDisplay.textContent = `${cps} / сек`;
+
+      lastTapTime = now;
     });
 
+    // === ОТПРАВКА ПАКЕТА РАЗ В 1.5 СЕК ===
     setInterval(async () => {
-      if (pendingTaps === 0 || !dataLoaded) return;
-      const batch = Math.min(pendingTaps, 15);
+      if (tapBuffer.length === 0 || !dataLoaded) return;
+
+      const batch = tapBuffer.splice(0, 30); // Макс 30 кликов за раз
       syncDot.classList.add('syncing');
-      syncText.textContent = `Отправка +${batch}...`;
+      syncText.textContent = `Отправка +${batch.length}...`;
+
       try {
         const res = await fetch('/api/tap', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ count: batch, init_data: initData })
+          body: JSON.stringify({ taps: batch, init_data: initData })
         });
         const data = await res.json();
         balance = data.balance;
-        pendingTaps -= batch;
+        isSuspicious = data.suspicious || false;
         updateBalanceUI();
-      } catch (e) { console.error(e); }
-      finally {
+        if (isSuspicious) {
+          tapBuffer = [];
+          tg.showPopup({ title: '⚠️ Внимание', message: 'Твоя активность помечена как подозрительная. Обратись к организатору.' });
+        }
+      } catch (e) {
+        console.error(e);
+        // Вернуть клики обратно, если сеть упала
+        tapBuffer = batch.concat(tapBuffer);
+      } finally {
         syncDot.classList.remove('syncing');
         syncText.textContent = 'Синхронизировано';
       }
@@ -214,12 +260,10 @@
         const tasks = await res.json();
         const taskList = document.getElementById('taskList');
         taskList.innerHTML = '';
-
         tasks.forEach(task => {
           const card = document.createElement('div');
           card.className = 'task-card';
           card.style.flexWrap = 'wrap';
-
           let btnHtml = '';
           if (task.done) {
             btnHtml = `<button class="task-btn done" disabled>Выполнено</button>`;
@@ -229,7 +273,6 @@
               <button class="task-btn check" data-action="check" data-id="${task.id}" style="margin-top:8px">Проверить</button>
             `;
           }
-
           card.innerHTML = `
             <div class="task-left">
               <div class="task-icon">
@@ -250,13 +293,9 @@
           `;
           taskList.appendChild(card);
         });
-
         taskList.querySelectorAll('[data-action="open"]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            tg.openTelegramLink('https://t.me/zxx42');
-          });
+          btn.addEventListener('click', () => tg.openTelegramLink('https://t.me/zxx42'));
         });
-
         taskList.querySelectorAll('[data-action="check"]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const id = Number(btn.dataset.id);
@@ -306,10 +345,11 @@
           const row = document.createElement('div');
           row.className = 'leader-row';
           const rankClass = rank <= 3 ? `rank-${rank}` : '';
+          const flag = user.is_suspicious ? '<span class="suspicious-flag">⚠️</span>' : '';
           row.innerHTML = `
             <div class="leader-left">
               <div class="rank-badge ${rankClass}">${rank}</div>
-              <span class="leader-name">@${user.username || 'Аноним'}</span>
+              <span class="leader-name">@${user.username || 'Аноним'}${flag}</span>
             </div>
             <span class="leader-score">${formatNumber(user.balance)}</span>
           `;
