@@ -4,6 +4,10 @@ from supabase import create_client, Client
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
+# Проверяем, что переменные заданы
+if not SUPABASE_URL or not SUPABASE_KEY:
+    raise Exception("SUPABASE_URL и SUPABASE_KEY не заданы в переменных окружения!")
+
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def get_or_create_user(user_id: int, username: str):
