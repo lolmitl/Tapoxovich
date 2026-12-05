@@ -31,7 +31,7 @@ MAX_TAPS_PER_SECOND = 40
 MIN_TIME_SPREAD_MS = 1
 MIN_COORD_SPREAD_PX = 3
 MAX_BATCH_SIZE = 30
-SUSPICIOUS_THRESHOLD = 10
+SUSPICIOUS_THRESHOLD = 20  # Бан только после 20 подозрительных пакетов (30 секунд)
 
 # === РЕФЕРАЛЬНЫЕ НАСТРОЙКИ ===
 REFERRAL_BONUS_NEW_USER = 1000
@@ -65,14 +65,17 @@ def check_subscription(user_id: int) -> bool:
         return False
 
 def analyze_taps(taps: List[dict]) -> bool:
-    if len(taps) < 5:
+    """Возвращает True только если ОЧЕНЬ подозрительно."""
+    if len(taps) < 10:  # Нужно минимум 10 кликов для анализа
         return False
     
+    # 1. Проверка isTrusted — только если больше 70% кликов не от человека
     untrusted = sum(1 for t in taps if not t.get("trusted", True))
-    if untrusted > len(taps) * 0.5:
+    if untrusted > len(taps) * 0.7:
         print(f"Античит: {untrusted}/{len(taps)} кликов не доверенные")
         return True
     
+    # 2. Проверка координат — только если ВСЕ клики в АБСОЛЮТНО одной точке (±1px)
     xs = [t.get("x", 0) for t in taps]
     ys = [t.get("y", 0) for t in taps]
     try:
@@ -81,31 +84,33 @@ def analyze_taps(taps: List[dict]) -> bool:
     except Exception:
         x_spread, y_spread = 100, 100
     
-    if x_spread < 2 and y_spread < 2:
-        print(f"Античит: координаты слишком точные x={x_spread:.1f}, y={y_spread:.1f}")
+    # Бан только если разброс меньше 1px по обеим осям (абсолютно невозможное для человека)
+    if x_spread < 1 and y_spread < 1:
+        print(f"Античит: координаты слишком точные x={x_spread:.2f}, y={y_spread:.2f}")
         return True
     
+    # 3. Проверка интервалов — только если std < 0.3мс (идеальный робот)
     times = sorted([t.get("time", 0) for t in taps])
     intervals = [times[i+1] - times[i] for i in range(len(times)-1) if times[i+1] > times[i]]
-    if len(intervals) >= 5:
+    if len(intervals) >= 10:
         try:
             interval_spread = statistics.pstdev(intervals)
-            if interval_spread < 0.5:
-                print(f"Античит: интервалы слишком ровные std={interval_spread:.2f}мс")
+            if interval_spread < 0.3:
+                print(f"Античит: интервалы слишком ровные std={interval_spread:.3f}мс")
                 return True
         except Exception:
             pass
     
+    # 4. Проверка скорости — только если > 50 кликов/сек (физически невозможно)
     if len(times) >= 2:
         duration_sec = (times[-1] - times[0]) / 1000.0
         if duration_sec > 0.1:
             cps = len(taps) / duration_sec
-            if cps > MAX_TAPS_PER_SECOND:
+            if cps > 50:
                 print(f"Античит: скорость {cps:.1f} кликов/сек")
                 return True
     
     return False
-
 # === МОДЕЛИ ===
 
 class TapRequest(BaseModel):
