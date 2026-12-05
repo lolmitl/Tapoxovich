@@ -1,112 +1,55 @@
-import sqlite3
-from contextlib import contextmanager
+import os
+from supabase import create_client, Client
 
-DB_PATH = "app.db"
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
-
-def init_db():
-    with get_db() as conn:
-        conn.execute("""CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY, 
-            username TEXT, 
-            balance INTEGER DEFAULT 0
-        )""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS tasks (
-            id INTEGER PRIMARY KEY, 
-            title TEXT, 
-            reward INTEGER, 
-            url TEXT, 
-            type TEXT
-        )""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS completed_tasks (
-            user_id INTEGER, 
-            task_id INTEGER,
-            PRIMARY KEY (user_id, task_id)
-        )""")
-        # Только одно задание — подписка
-        cur = conn.execute("SELECT COUNT(*) FROM tasks")
-        if cur.fetchone()[0] == 0:
-            conn.execute(
-                "INSERT INTO tasks VALUES (?, ?, ?, ?, ?)",
-                (1, "Подписаться на Telegram-канал", 5000, "", "subscribe"),
-            )
-
-
-@contextmanager
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
-
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def get_or_create_user(user_id: int, username: str):
-    with get_db() as conn:
-        cur = conn.execute("SELECT id FROM users WHERE id=?", (user_id,))
-        if not cur.fetchone():
-            conn.execute(
-                "INSERT INTO users (id, username, balance) VALUES (?, ?, 0)",
-                (user_id, username),
-            )
-        else:
-            conn.execute("UPDATE users SET username=? WHERE id=?", (username, user_id))
-
+    result = supabase.table('users').select('id').eq('id', user_id).execute()
+    
+    if not result.data:
+        supabase.table('users').insert({
+            'id': user_id,
+            'username': username,
+            'balance': 0
+        }).execute()
+    else:
+        supabase.table('users').update({'username': username}).eq('id', user_id).execute()
 
 def add_balance(user_id: int, amount: int):
-    with get_db() as conn:
-        conn.execute(
-            "UPDATE users SET balance = balance + ? WHERE id=?", (amount, user_id)
-        )
-
+    result = supabase.table('users').select('balance').eq('id', user_id).execute()
+    if result.data:
+        current_balance = result.data[0]['balance']
+        new_balance = current_balance + amount
+        supabase.table('users').update({'balance': new_balance}).eq('id', user_id).execute()
 
 def get_user(user_id: int):
-    with get_db() as conn:
-        cur = conn.execute("SELECT username, balance FROM users WHERE id=?", (user_id,))
-        row = cur.fetchone()
-        return (
-            {"username": row[0], "balance": row[1]}
-            if row
-            else {"username": "Аноним", "balance": 0}
-        )
-
+    result = supabase.table('users').select('username, balance').eq('id', user_id).execute()
+    if result.data:
+        return result.data[0]
+    return {"username": "Аноним", "balance": 0}
 
 def get_leaderboard(limit=50):
-    with get_db() as conn:
-        cur = conn.execute(
-            "SELECT id, username, balance FROM users ORDER BY balance DESC LIMIT ?",
-            (limit,),
-        )
-        return [
-            {"id": r[0], "username": r[1] or "Аноним", "balance": r[2]}
-            for r in cur.fetchall()
-        ]
-
+    result = supabase.table('users').select('id, username, balance').order('balance', desc=True).limit(limit).execute()
+    return [{"id": r['id'], "username": r['username'] or "Аноним", "balance": r['balance']} for r in result.data]
 
 def is_task_completed(user_id: int, task_id: int) -> bool:
-    with get_db() as conn:
-        cur = conn.execute(
-            "SELECT 1 FROM completed_tasks WHERE user_id=? AND task_id=?",
-            (user_id, task_id),
-        )
-        return cur.fetchone() is not None
-
+    result = supabase.table('completed_tasks').select('user_id').eq('user_id', user_id).eq('task_id', task_id).execute()
+    return len(result.data) > 0
 
 def mark_task_completed(user_id: int, task_id: int):
-    with get_db() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO completed_tasks VALUES (?, ?)", (user_id, task_id)
-        )
-
+    supabase.table('completed_tasks').insert({
+        'user_id': user_id,
+        'task_id': task_id
+    }).execute()
 
 def get_user_tasks_status(user_id: int):
-    with get_db() as conn:
-        cur = conn.execute("SELECT id, title, reward, type FROM tasks")
-        tasks = [
-            {"id": r[0], "title": r[1], "reward": r[2], "type": r[3]}
-            for r in cur.fetchall()
-        ]
+    tasks_result = supabase.table('tasks').select('*').execute()
+    tasks = tasks_result.data
+    
     for task in tasks:
-        task["done"] = is_task_completed(user_id, task["id"])
+        task['done'] = is_task_completed(user_id, task['id'])
+    
     return tasks
