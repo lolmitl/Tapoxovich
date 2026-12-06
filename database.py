@@ -22,8 +22,7 @@ def get_or_create_user(user_id: int, username: str):
             'tournament_balance': 0,
             'is_suspicious': False,
             'suspicious_count': 0,
-            'is_banned': False,
-            'referrals_count': 0
+            'is_banned': False
         }).execute()
     else:
         supabase.table('users').update({
@@ -32,7 +31,6 @@ def get_or_create_user(user_id: int, username: str):
         }).eq('id', user_id).execute()
 
 def get_user(user_id: int):
-    """Возвращает все поля пользователя."""
     result = supabase.table('users').select('*').eq('id', user_id).execute()
     if result.data:
         return result.data[0]
@@ -43,7 +41,6 @@ def is_user_banned(user_id: int) -> bool:
     return user.get('is_banned', False) if user else False
 
 def add_balance(user_id: int, amount: int, tournament_amount: int = 0):
-    """Начисляет основной и/или турнирный баланс."""
     user = get_user(user_id)
     if not user:
         return
@@ -85,7 +82,6 @@ def unban_user(user_id: int, admin_name: str = "admin"):
     return True
 
 def reset_tournament_balance():
-    """Сбрасывает турнирный баланс у всех."""
     supabase.table('users').update({'tournament_balance': 0}).execute()
 
 def reset_user_balance(user_id: int):
@@ -143,7 +139,6 @@ def is_tournament_active() -> bool:
 # ===== АНТИЧИТ =====
 
 def mark_suspicious(user_id: int):
-    """Увеличивает счетчик подозрений."""
     result = supabase.table('users').select('suspicious_count').eq('id', user_id).execute()
     if not result.data:
         return
@@ -172,68 +167,11 @@ def get_user_tasks_status(user_id: int):
         task['done'] = is_task_completed(user_id, task['id'])
     return tasks
 
-# ===== РЕФЕРАЛЬНАЯ СИСТЕМА =====
-
-def set_referral(user_id: int, referrer_id: int) -> bool:
-    """
-    Привязывает пользователя к рефереру.
-    Возвращает True, если привязка успешна.
-    """
-    # Проверяем, не имеет ли уже реферера
-    user = get_user(user_id)
-    if not user or user.get('referred_by'):
-        return False
-    
-    # Нельзя пригласить самого себя
-    if user_id == referrer_id:
-        return False
-    
-    # Проверяем, существует ли реферер
-    referrer = get_user(referrer_id)
-    if not referrer:
-        return False
-    
-    # Привязываем
-    supabase.table('users').update({
-        'referred_by': referrer_id
-    }).eq('id', user_id).execute()
-    
-    # Увеличиваем счетчик рефералов у пригласившего
-    new_count = referrer.get('referrals_count', 0) + 1
-    supabase.table('users').update({
-        'referrals_count': new_count
-    }).eq('id', referrer_id).execute()
-    
-    return True
-
-def get_referral_stats(user_id: int) -> dict:
-    """Возвращает статистику по рефералам пользователя."""
-    user = get_user(user_id)
-    if not user:
-        return {"count": 0, "earned": 0, "passive_unlocked": False, "referred_by": None}
-    
-    count = user.get('referrals_count', 0) or 0
-    # Заработано на бонусах за приглашения (2500 за каждого)
-    earned = count * 2500
-    
-    return {
-        "count": count,
-        "earned": earned,
-        "passive_unlocked": count >= 5,
-        "referred_by": user.get('referred_by')
-    }
-
-def add_passive_income(referrer_id: int, amount: int, tournament_active: bool = False):
-    """Начисляет пассивный доход рефереру (5% от заработка друга)."""
-    if amount <= 0:
-        return
-    add_balance(referrer_id, amount, tournament_amount=amount if tournament_active else 0)
-
 # ===== АДМИН СТАТИСТИКА =====
 
 def get_admin_stats():
     try:
-        all_users = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at, referrals_count').execute()
+        all_users = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at').execute()
         users = all_users.data or []
         
         now = datetime.now(timezone.utc)
@@ -261,7 +199,6 @@ def get_admin_stats():
                 except:
                     pass
         
-        # Находим лидера турнира
         tournament_users = [u for u in users if not u.get('is_banned')]
         tournament_users.sort(key=lambda x: x.get('tournament_balance', 0), reverse=True)
         if tournament_users:
@@ -285,5 +222,5 @@ def get_admin_stats():
         }
 
 def get_all_users(limit=100):
-    result = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at, referrals_count, referred_by').order('balance', desc=True).limit(limit).execute()
+    result = supabase.table('users').select('id, username, balance, tournament_balance, is_suspicious, is_banned, last_active_at').order('balance', desc=True).limit(limit).execute()
     return result.data or []
