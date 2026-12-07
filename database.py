@@ -91,6 +91,9 @@ def reset_tournament_balance():
     except Exception as e:
         print(f"Ошибка сброса турнирных счетчиков: {e}")
         raise
+        
+def reset_user_balance(user_id: int):
+    supabase.table('users').update({'balance': 0, 'tournament_balance': 0}).eq('id', user_id).execute()
 
 # ===== ЛИДЕРБОРДЫ =====
 
