@@ -223,11 +223,6 @@ def tap(req: TapRequest):
     if is_user_banned(user_id):
         return {"balance": 0, "banned": True, "message": "Вы забанены"}
     
-    # Проверяем, есть ли активная проверка
-    challenge = get_active_challenge(user_id)
-    if challenge:
-        return {"balance": get_user(user_id)["balance"], "has_challenge": True}
-    
     taps = req.taps[:MAX_BATCH_SIZE]
     if not taps:
         user_data = get_user(user_id)
