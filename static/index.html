@@ -325,10 +325,6 @@
         if (data.banned) {
           isBanned = true;
           tapBuffer = [];
-        } else if (data.has_challenge) {
-          // Есть активная проверка — показываем модалку
-          await checkVerification();
-          tapBuffer = batch.concat(tapBuffer);
         } else {
           balance = data.balance;
           tournamentBalance = data.tournament_balance || 0;
