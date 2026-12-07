@@ -221,27 +221,6 @@
   }
 }
 
-let verificationInterval = null;
-
-function startVerificationPolling() {
-  if (verificationInterval) return; // Уже запущен
-  verificationInterval = setInterval(async () => {
-    if (!dataLoaded || isBanned) return;
-    try {
-      const res = await fetch(`/api/verification/check?init_data=${encodeURIComponent(initData)}`);
-      const data = await res.json();
-      if (data.has_challenge) {
-        showVerificationModal(data.question);
-        // Останавливаем polling после показа модалки
-        clearInterval(verificationInterval);
-        verificationInterval = null;
-      }
-    } catch (e) {
-      console.error('Ошибка polling:', e);
-    }
-  }, 10000); // Проверка каждые 10 секунд
-}
-
     async function checkVerification() {
       try {
         const res = await fetch(`/api/verification/check?init_data=${encodeURIComponent(initData)}`);
