@@ -282,8 +282,9 @@ def complete_task(req: TaskRequest):
         if not check_subscription(user_id):
             return {"balance": get_user(user_id)["balance"], "reward": 0, "error": "Ты не подписан на канал"}
     
-    tournament_active = is_tournament_active()
-    add_balance(user_id, task["reward"], tournament_amount=task["reward"] if tournament_active else 0)
+    # Во время турнира задания дают награду ТОЛЬКО в основной баланс
+    # Турнирный счёт растёт только от тапов — это честно
+    add_balance(user_id, task["reward"], tournament_amount=0)
     mark_task_completed(user_id, req.task_id)
     return {"balance": get_user(user_id)["balance"], "reward": task["reward"]}
 
