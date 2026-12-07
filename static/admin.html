@@ -103,19 +103,23 @@
       }
     }
 
-    async function adminAction(action, userId = null) {
+    async function adminAction(action, userId = null, amount = null) {
       try {
+        const body = { action, password };
+        if (userId !== null) body.user_id = userId;
+        if (amount !== null) body.amount = amount;
+        
         const res = await fetch(`${API}/api/admin/action`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, user_id: userId, password })
+          body: JSON.stringify(body)
         });
         const data = await res.json();
         if (data.success) {
           showToast(data.message || 'Готово');
           loadStats();
           loadTournamentStatus();
-          if (action === 'reset_tournament' || action === 'start_tournament') loadUsers();
+          if (action === 'reset_tournament' || action === 'start_tournament' || action === 'add_balance' || action === 'verify_user') loadUsers();
         } else {
           showToast(data.message || 'Ошибка', true);
         }
@@ -186,12 +190,68 @@
                 ${u.is_banned 
                   ? `<button class="btn success" onclick="adminAction('unban', ${u.id})">Разбан</button>`
                   : `<button class="btn danger" onclick="adminAction('ban', ${u.id})">Бан</button>`}
-                <button class="btn warning" onclick="adminAction('reset_user', ${u.id})">Сброс</button>
+                ${u.is_suspicious 
+                  ? `<button class="btn warning" onclick="adminAction('remove_suspicious', ${u.id})">Снять ⚠️</button>`
+                  : ''}
+                <button class="btn" onclick="verifyUser(${u.id}, '${u.username || 'Аноним'}')">🔍 Проверить</button>
+                <button class="btn" onclick="addBalance(${u.id}, '${u.username || 'Аноним'}')">💰 Начислить</button>
+                <button class="btn danger" onclick="adminAction('reset_user', ${u.id})">Сброс</button>
               </div>`;
             list.appendChild(row);
           });
         }
       } catch (e) { console.error(e); }
+    }
+
+    async function verifyUser(userId, username) {
+      if (!confirm(`Отправить проверку @${username}?`)) return;
+      
+      try {
+        const res = await fetch(`${API}/api/admin/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            action: 'verify_user', 
+            user_id: userId,
+            password 
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`Проверка отправлена: ${data.question}`);
+        } else {
+          showToast(data.message || 'Ошибка', true);
+        }
+      } catch (e) {
+        showToast('Ошибка сети', true);
+      }
+    }
+
+    async function addBalance(userId, username) {
+      const amount = prompt(`Сколько монет начислить @${username}?`, '1000');
+      if (!amount || isNaN(amount)) return;
+      
+      try {
+        const res = await fetch(`${API}/api/admin/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            action: 'add_balance', 
+            user_id: userId, 
+            amount: parseInt(amount),
+            password 
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message);
+          loadUsers();
+        } else {
+          showToast(data.message || 'Ошибка', true);
+        }
+      } catch (e) {
+        showToast('Ошибка сети', true);
+      }
     }
 
     function showToast(msg, isError = false) {
@@ -202,7 +262,6 @@
       setTimeout(() => toast.remove(), 3000);
     }
 
-    // Enter для логина
     document.getElementById('passwordInput').addEventListener('keypress', (e) => {
       if (e.key === 'Enter') login();
     });
