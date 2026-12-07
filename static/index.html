@@ -103,12 +103,8 @@
     </header>
     <main class="views-container">
       <section class="view tap-view active" id="view-tap">
-        <div id="bannedBanner" class="banned-banner" style="display:none;">
-          🚫 Вы забанены. Обратитесь к организатору.
-        </div>
-        <div id="suspiciousBanner" class="warning-banner" style="display:none;">
-          ⚠️ Активность помечена как подозрительная
-        </div>
+        <div id="bannedBanner" class="banned-banner" style="display:none;">🚫 Вы забанены. Обратитесь к организатору.</div>
+        <div id="suspiciousBanner" class="warning-banner" style="display:none;">⚠️ Активность помечена как подозрительная</div>
         <div class="balance-block">
           <span class="balance-label">Основной баланс</span>
           <div class="balance-row">
@@ -134,9 +130,7 @@
         <div class="task-list" id="taskList"></div>
       </section>
       <section class="view" id="view-top">
-        <div class="section-head">
-          <h1 class="section-title" id="leaderTitle">Топ игроков</h1>
-        </div>
+        <div class="section-head"><h1 class="section-title" id="leaderTitle">Топ игроков</h1></div>
         <div class="leader-list" id="leaderList"></div>
       </section>
     </main>
@@ -198,28 +192,28 @@
     }
 
     async function loadData() {
-  try {
-    const res = await fetch('/api/me', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ init_data: initData })
-    });
-    const data = await res.json();
-    balance = data.balance || 0;
-    tournamentBalance = data.tournament_balance || 0;
-    tournamentActive = data.tournament_active || false;
-    isSuspicious = data.is_suspicious || false;
-    isBanned = data.is_banned || false;
-    dataLoaded = true;
-    updateBalanceUI();
-    
-    // Проверяем, есть ли активная проверка (только при загрузке)
-    await checkVerification();
-  } catch (e) {
-    console.error("Ошибка:", e);
-    balanceDisplay.textContent = 'Ошибка';
-  }
-}
+      try {
+        const res = await fetch('/api/me', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ init_data: initData })
+        });
+        const data = await res.json();
+        balance = data.balance || 0;
+        tournamentBalance = data.tournament_balance || 0;
+        tournamentActive = data.tournament_active || false;
+        isSuspicious = data.is_suspicious || false;
+        isBanned = data.is_banned || false;
+        dataLoaded = true;
+        updateBalanceUI();
+        
+        // Проверяем наличие проверки только при загрузке
+        await checkVerification();
+      } catch (e) {
+        console.error("Ошибка:", e);
+        balanceDisplay.textContent = 'Ошибка';
+      }
+    }
 
     async function checkVerification() {
       try {
@@ -234,65 +228,62 @@
     }
 
     function showVerificationModal(question) {
-  // Блокируем тапы во время проверки
-  const wasBanned = isBanned;
-  isBanned = true;
-  updateBalanceUI();
-  
-  const modal = document.createElement('div');
-  modal.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.9); z-index:1000; display:flex; align-items:center; justify-content:center;';
-  modal.innerHTML = `
-    <div style="background:#1c1c1e; padding:30px; border-radius:20px; max-width:320px; text-align:center;">
-      <h2 style="color:#fff; margin-bottom:20px;">🔍 Проверка</h2>
-      <p style="color:#8e8e93; margin-bottom:20px; font-size:14px;">Администратор отправил вам проверку. Решите пример, чтобы продолжить:</p>
-      <div style="background:#2c2c2e; padding:20px; border-radius:12px; margin-bottom:20px; font-size:24px; font-weight:800; color:#fff;">${question}</div>
-      <input type="number" id="verificationAnswer" style="width:100%; padding:12px; border-radius:10px; border:1px solid #3a3a3c; background:#2c2c2e; color:#fff; font-size:18px; text-align:center; margin-bottom:16px;" placeholder="Ваш ответ" />
-      <button id="submitVerification" style="width:100%; padding:14px; border-radius:12px; border:none; background:#007aff; color:#fff; font-weight:600; font-size:16px; cursor:pointer;">Ответить</button>
-    </div>
-  `;
-  document.body.appendChild(modal);
-  
-  const input = modal.querySelector('#verificationAnswer');
-  const button = modal.querySelector('#submitVerification');
-  
-  input.focus();
-  input.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') button.click();
-  });
-  
-  button.addEventListener('click', async () => {
-    const answer = parseInt(input.value);
-    if (isNaN(answer)) return;
-    
-    button.textContent = 'Проверка...';
-    button.disabled = true;
-    
-    try {
-      const res = await fetch('/api/verification/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answer, init_data: initData })
+      isBanned = true;
+      updateBalanceUI();
+      
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.9); z-index:1000; display:flex; align-items:center; justify-content:center;';
+      modal.innerHTML = `
+        <div style="background:#1c1c1e; padding:30px; border-radius:20px; max-width:320px; text-align:center;">
+          <h2 style="color:#fff; margin-bottom:20px;">🔍 Проверка</h2>
+          <p style="color:#8e8e93; margin-bottom:20px; font-size:14px;">Администратор отправил проверку. Решите пример:</p>
+          <div style="background:#2c2c2e; padding:20px; border-radius:12px; margin-bottom:20px; font-size:24px; font-weight:800; color:#fff;">${question}</div>
+          <input type="number" id="verificationAnswer" style="width:100%; padding:12px; border-radius:10px; border:1px solid #3a3a3c; background:#2c2c2e; color:#fff; font-size:18px; text-align:center; margin-bottom:16px;" placeholder="Ваш ответ" />
+          <button id="submitVerification" style="width:100%; padding:14px; border-radius:12px; border:none; background:#007aff; color:#fff; font-weight:600; font-size:16px; cursor:pointer;">Ответить</button>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      
+      const input = modal.querySelector('#verificationAnswer');
+      const button = modal.querySelector('#submitVerification');
+      
+      input.focus();
+      input.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') button.click();
       });
-      const data = await res.json();
       
-      modal.remove();
-      
-      if (data.success) {
-        tg.showPopup({ title: '✅ Проверка пройдена', message: 'Можете продолжать тапать' });
-        isBanned = wasBanned; // Возвращаем предыдущее состояние
-        updateBalanceUI();
-        loadData(); // Перезагружаем данные
-      } else {
-        tg.showPopup({ title: '❌ Ошибка', message: data.message });
-        isBanned = true;
-        updateBalanceUI();
-      }
-    } catch (e) {
-      button.textContent = 'Ответить';
-      button.disabled = false;
+      button.addEventListener('click', async () => {
+        const answer = parseInt(input.value);
+        if (isNaN(answer)) return;
+        
+        button.textContent = 'Проверка...';
+        button.disabled = true;
+        
+        try {
+          const res = await fetch('/api/verification/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answer, init_data: initData })
+          });
+          const data = await res.json();
+          modal.remove();
+          
+          if (data.success) {
+            tg.showPopup({ title: '✅ Проверка пройдена', message: 'Можете продолжать тапать' });
+            isBanned = false;
+            updateBalanceUI();
+            loadData();
+          } else {
+            tg.showPopup({ title: '❌ Ошибка', message: data.message });
+            isBanned = true;
+            updateBalanceUI();
+          }
+        } catch (e) {
+          button.textContent = 'Ответить';
+          button.disabled = false;
+        }
+      });
     }
-  });
-}
 
     tapButton.addEventListener('pointerdown', (e) => {
       if (!dataLoaded || isBanned || isSuspicious) return;
