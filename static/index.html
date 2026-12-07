@@ -213,11 +213,8 @@
     dataLoaded = true;
     updateBalanceUI();
     
-    // Проверяем, есть ли активная проверка
+    // Проверяем, есть ли активная проверка (только при загрузке)
     await checkVerification();
-    
-    // Запускаем периодическую проверку каждые 10 секунд
-    startVerificationPolling();
   } catch (e) {
     console.error("Ошибка:", e);
     balanceDisplay.textContent = 'Ошибка';
