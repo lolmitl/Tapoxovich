@@ -1,4 +1,5 @@
 import os
+import random
 from supabase import create_client, Client
 from datetime import datetime, timedelta, timezone
 
@@ -166,6 +167,47 @@ def get_user_tasks_status(user_id: int):
     for task in tasks:
         task['done'] = is_task_completed(user_id, task['id'])
     return tasks
+
+# ===== ПРОВЕРКА ПОЛЬЗОВАТЕЛЕЙ =====
+
+def create_verification_challenge(user_id: int) -> dict:
+    """Создаёт простой пример (сложение однозначных чисел)."""
+    a = random.randint(1, 9)
+    b = random.randint(1, 9)
+    answer = a + b
+    question = f"{a} + {b} = ?"
+    
+    # Удаляем старые нерешённые
+    supabase.table('verification_challenges').delete().eq('user_id', user_id).eq('solved', False).execute()
+    
+    # Создаём новый
+    result = supabase.table('verification_challenges').insert({
+        'user_id': user_id,
+        'question': question,
+        'answer': answer
+    }).execute()
+    
+    return {"question": question, "id": result.data[0]['id'] if result.data else None}
+
+def get_active_challenge(user_id: int) -> dict:
+    """Возвращает активный challenge."""
+    result = supabase.table('verification_challenges').select('*').eq('user_id', user_id).eq('solved', False).order('created_at', desc=True).limit(1).execute()
+    if result.data:
+        return result.data[0]
+    return None
+
+def submit_verification_answer(user_id: int, answer: int) -> dict:
+    """Проверяет ответ."""
+    challenge = get_active_challenge(user_id)
+    if not challenge:
+        return {"success": False, "message": "Нет активной проверки"}
+    
+    if answer == challenge['answer']:
+        supabase.table('verification_challenges').update({'solved': True}).eq('id', challenge['id']).execute()
+        return {"success": True, "message": "Проверка пройдена"}
+    else:
+        ban_user(user_id, admin_name="verification_failed")
+        return {"success": False, "message": "Неправильный ответ. Вы забанены."}
 
 # ===== АДМИН СТАТИСТИКА =====
 
