@@ -83,10 +83,14 @@ def unban_user(user_id: int, admin_name: str = "admin"):
     return True
 
 def reset_tournament_balance():
-    supabase.table('users').update({'tournament_balance': 0}).execute()
-
-def reset_user_balance(user_id: int):
-    supabase.table('users').update({'balance': 0, 'tournament_balance': 0}).eq('id', user_id).execute()
+    """Сбрасывает турнирный баланс у всех пользователей."""
+    try:
+        # Supabase требует WHERE clause, поэтому используем id > 0 (охватывает всех)
+        supabase.table('users').update({'tournament_balance': 0}).gt('id', 0).execute()
+        print("Турнирные счетчики сброшены успешно")
+    except Exception as e:
+        print(f"Ошибка сброса турнирных счетчиков: {e}")
+        raise
 
 # ===== ЛИДЕРБОРДЫ =====
 
