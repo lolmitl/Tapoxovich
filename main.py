@@ -13,6 +13,7 @@ from database import (
     get_tournament_settings, start_tournament, stop_tournament, is_tournament_active,
     ban_user, unban_user, reset_user_balance, reset_tournament_balance,
     get_admin_stats, get_all_users, is_user_banned,
+    create_verification_challenge, get_active_challenge, submit_verification_answer,
 )
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
@@ -114,6 +115,7 @@ class AdminAction(BaseModel):
     action: str
     user_id: Optional[int] = None
     duration_hours: Optional[int] = None
+    amount: Optional[int] = None
     password: str
 
 # === ЭНДПОИНТЫ ===
@@ -157,6 +159,27 @@ def admin_action(req: AdminAction):
     elif req.action == "reset_user" and req.user_id:
         reset_user_balance(req.user_id)
         return {"success": True, "message": "Баланс сброшен"}
+    elif req.action == "remove_suspicious" and req.user_id:
+        from database import supabase
+        supabase.table('users').update({
+            'is_suspicious': False,
+            'suspicious_count': 0
+        }).eq('id', req.user_id).execute()
+        return {"success": True, "message": "Подозрение снято"}
+    elif req.action == "add_balance" and req.user_id:
+        amount = req.amount if req.amount else 0
+        if amount <= 0:
+            return {"success": False, "message": "Сумма должна быть больше 0"}
+        from database import supabase
+        user = get_user(req.user_id)
+        if not user:
+            return {"success": False, "message": "Пользователь не найден"}
+        new_balance = user['balance'] + amount
+        supabase.table('users').update({'balance': new_balance}).eq('id', req.user_id).execute()
+        return {"success": True, "message": f"Начислено {amount} T. Новый баланс: {new_balance}"}
+    elif req.action == "verify_user" and req.user_id:
+        challenge = create_verification_challenge(req.user_id)
+        return {"success": True, "message": f"Проверка отправлена: {challenge['question']}", "question": challenge['question']}
     elif req.action == "stats":
         return {"success": True, "data": get_admin_stats()}
     elif req.action == "users":
@@ -168,6 +191,29 @@ def admin_action(req: AdminAction):
 def tournament_status():
     return get_tournament_settings()
 
+@app.get("/api/verification/check")
+def check_verification(init_data: str = ""):
+    user = validate_telegram_init(init_data)
+    user_id = user["id"]
+    challenge = get_active_challenge(user_id)
+    if challenge:
+        return {"has_challenge": True, "question": challenge['question']}
+    return {"has_challenge": False}
+
+@app.post("/api/verification/submit")
+def submit_verification(req: dict):
+    init_data = req.get("init_data", "")
+    answer = req.get("answer")
+    
+    if answer is None:
+        raise HTTPException(400, "Missing answer")
+    
+    user = validate_telegram_init(init_data)
+    user_id = user["id"]
+    
+    result = submit_verification_answer(user_id, int(answer))
+    return result
+
 @app.post("/api/tap")
 def tap(req: TapRequest):
     user = validate_telegram_init(req.init_data)
@@ -176,6 +222,11 @@ def tap(req: TapRequest):
     
     if is_user_banned(user_id):
         return {"balance": 0, "banned": True, "message": "Вы забанены"}
+    
+    # Проверяем, есть ли активная проверка
+    challenge = get_active_challenge(user_id)
+    if challenge:
+        return {"balance": get_user(user_id)["balance"], "has_challenge": True}
     
     taps = req.taps[:MAX_BATCH_SIZE]
     if not taps:
