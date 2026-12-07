@@ -198,28 +198,52 @@
     }
 
     async function loadData() {
-      try {
-        const res = await fetch('/api/me', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ init_data: initData })
-        });
-        const data = await res.json();
-        balance = data.balance || 0;
-        tournamentBalance = data.tournament_balance || 0;
-        tournamentActive = data.tournament_active || false;
-        isSuspicious = data.is_suspicious || false;
-        isBanned = data.is_banned || false;
-        dataLoaded = true;
-        updateBalanceUI();
-        
-        // Проверяем, есть ли активная проверка
-        await checkVerification();
-      } catch (e) {
-        console.error("Ошибка:", e);
-        balanceDisplay.textContent = 'Ошибка';
+  try {
+    const res = await fetch('/api/me', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ init_data: initData })
+    });
+    const data = await res.json();
+    balance = data.balance || 0;
+    tournamentBalance = data.tournament_balance || 0;
+    tournamentActive = data.tournament_active || false;
+    isSuspicious = data.is_suspicious || false;
+    isBanned = data.is_banned || false;
+    dataLoaded = true;
+    updateBalanceUI();
+    
+    // Проверяем, есть ли активная проверка
+    await checkVerification();
+    
+    // Запускаем периодическую проверку каждые 10 секунд
+    startVerificationPolling();
+  } catch (e) {
+    console.error("Ошибка:", e);
+    balanceDisplay.textContent = 'Ошибка';
+  }
+}
+
+let verificationInterval = null;
+
+function startVerificationPolling() {
+  if (verificationInterval) return; // Уже запущен
+  verificationInterval = setInterval(async () => {
+    if (!dataLoaded || isBanned) return;
+    try {
+      const res = await fetch(`/api/verification/check?init_data=${encodeURIComponent(initData)}`);
+      const data = await res.json();
+      if (data.has_challenge) {
+        showVerificationModal(data.question);
+        // Останавливаем polling после показа модалки
+        clearInterval(verificationInterval);
+        verificationInterval = null;
       }
+    } catch (e) {
+      console.error('Ошибка polling:', e);
     }
+  }, 10000); // Проверка каждые 10 секунд
+}
 
     async function checkVerification() {
       try {
